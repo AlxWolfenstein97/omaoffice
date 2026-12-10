@@ -521,13 +521,17 @@ def ensure_chrome_env() -> None:
 
 def remove_chrome_env() -> None:
     p = paths()
+    had = p["hypr_envs"].exists() or p["env_d"].exists()
     _drop_owned(p["hypr_envs"])
     _drop_owned(p["env_d"])
     hl = p["hyprland"]
     if hl.is_file():
         content = hl.read_text(encoding="utf-8")
         if HYPR_START in content:
+            had = True
             atomic_write(hl, remove_marked(content, HYPR_START, HYPR_END))
+    if not had:
+        return
     _systemd_env(None)
     # Hyprland keeps an env it once set even after the line is gone from its
     # config; blank it so keybind launches fall back to LibreOffice's default
