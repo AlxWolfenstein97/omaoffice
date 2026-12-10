@@ -66,7 +66,7 @@ grep -q '<node oor:name="DocColor"><prop oor:name="Color" oor:op="fuse"><value>7
 grep -q '<node oor:name="AppBackground"><prop oor:name="Color" oor:op="fuse"><value>262668</value>' "$xcu" \
   && pass "app background uses darker_background" || bad "app background uses darker_background"
 grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "LibreOffice UI theming off by default" || bad "LibreOffice UI theming off by default"
-grep -q 'oor:name="ApplicationAppearance" oor:op="fuse"><value>2<' "$xcu" && pass "dark appearance" || bad "dark appearance"
+grep -q 'oor:name="ApplicationAppearance" oor:op="fuse"><value>0<' "$xcu" && pass "appearance left to the toolkit" || bad "appearance left to the toolkit"
 grep -q 'oor:name="UseOnlyWhiteDocBackground" oor:op="fuse"><value>false<' "$xcu" && pass "page not forced white" || bad "page not forced white"
 grep -q '<node oor:name="MenuHighlightTextColor"><prop oor:name="Color" oor:op="fuse"><value>722456<' "$xcu" \
   && pass "dark ink on loud accent" || bad "dark ink on loud accent"
@@ -90,7 +90,9 @@ grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "ch
   && pass "chrome gtk drops the Qt env" || bad "chrome gtk drops the Qt env"
 "$here/bin/omaoffice" chrome libreoffice --quiet
 grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>1<' "$xcu" && pass "chrome libreoffice turns UI theming on" || bad "chrome libreoffice turns UI theming on"
+grep -q 'oor:name="ApplicationAppearance" oor:op="fuse"><value>2<' "$xcu" && pass "chrome libreoffice forces the theme's dark mode" || bad "chrome libreoffice forces the theme's dark mode"
 "$here/bin/omaoffice" chrome gtk --quiet
+grep -q 'oor:name="ApplicationAppearance" oor:op="fuse"><value>0<' "$xcu" && pass "chrome gtk hands the mode back" || bad "chrome gtk hands the mode back"
 grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "chrome gtk turns it off" || bad "chrome gtk turns it off"
 "$here/bin/omaoffice" chrome qt --quiet  # restore below must take the Qt env out too
 

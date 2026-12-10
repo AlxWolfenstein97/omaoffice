@@ -87,6 +87,7 @@ PALETTE_MARKER = f"<!-- {PLUGIN_ID} -->"
 # AppearanceMode LIGHT = 1 / DARK = 2.
 THEME_DISABLED = 0
 THEME_ENABLED = 1
+APPEARANCE_AUTO = 0
 APPEARANCE_LIGHT = 1
 APPEARANCE_DARK = 2
 
@@ -544,6 +545,18 @@ def remove_chrome_env() -> None:
             pass
 
 
+def appearance_for(palette: dict[str, Any]) -> int:
+    """LibreOffice's light/dark mode, which also picks its icon set.
+
+    Only LibreOffice's own UI theming needs it forced to the theme. Under GTK
+    or Qt the toolkit draws the toolbars, so Automatic follows the toolkit:
+    stock Omarchy keeps GTK dark on light themes too, and a forced Light there
+    gave dark icons on a dark toolbar."""
+    if chrome_mode() != "libreoffice":
+        return APPEARANCE_AUTO
+    return APPEARANCE_DARK if palette["dark"] else APPEARANCE_LIGHT
+
+
 def owned_items(palette: dict[str, Any]) -> list[str]:
     return [
         render_scheme_item(palette),
@@ -556,7 +569,7 @@ def owned_items(palette: dict[str, Any]) -> list[str]:
         prop_item(
             APPEARANCE_PATH,
             "ApplicationAppearance",
-            str(APPEARANCE_DARK if palette["dark"] else APPEARANCE_LIGHT),
+            str(appearance_for(palette)),
         ),
         # Default true keeps the page white whatever the scheme says; the
         # references paint the page, so let DocColor through.
