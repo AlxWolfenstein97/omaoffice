@@ -4,8 +4,8 @@
 Writes one "Omarchy" color scheme into the LibreOffice profile
 (registrymodifications.xcu) with Catppuccin's LibreOffice port's color layout,
 filled from the theme's colors.toml (tests/catppuccin_parity.py compares it
-with the files Catppuccin ships). The window chrome is left to Omarchy: by
-default LibreOffice runs on its Qt backend, which Omarchy's qtengine colors.
+with the files Catppuccin ships). LibreOffice stays on the backend Omarchy
+ships (GTK); the GTK theme, Chroma when installed, draws the chrome.
 A matching .soc palette lands in user/config for the color pickers.
 Mockups are illustrative Writer chrome, not live captures.
 """
@@ -442,18 +442,18 @@ def prop_item(path: str, name: str, value: str) -> str:
     )
 
 
-CHROME_MODES = ("qt", "gtk", "libreoffice")
-DEFAULT_CHROME = "qt"
+CHROME_MODES = ("gtk", "qt", "libreoffice")
+DEFAULT_CHROME = "gtk"
 
 
 def chrome_mode() -> str:
     """Who draws LibreOffice's window chrome (menus, toolbars, dialogs).
 
-    qt (default): LibreOffice runs on its Qt backend, so Omarchy's own Qt
-    theming (qtengine, generated from colors.toml on every theme change)
-    colors it like every other Qt app. Nothing extra to install.
-    gtk: LibreOffice's default GTK backend; the GTK theme draws the chrome
-    (stock Adwaita on Omarchy, or Chroma when installed).
+    gtk (default): LibreOffice stays on the backend Omarchy ships (GTK), so
+    the GTK theme draws the chrome: stock Adwaita, or Chroma when installed.
+    OmaOffice changes only colors, never the backend, unless asked.
+    qt: opt-in. LibreOffice runs on its Qt backend, so Omarchy's qtengine
+    colors it like other Qt apps (sets SAL_USE_VCLPLUGIN=qt6).
     libreoffice: GTK backend with LibreOffice's own UI theming painting the
     chrome from the scheme's UI colors. It hardcodes a few details, such as
     GNOME's red on "Don't Save"."""
@@ -1217,7 +1217,7 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument("--quiet", action="store_true")
     sync.set_defaults(func=cmd_sync)
     sub.add_parser("restore", help="Remove the Omarchy scheme and put back your own LibreOffice settings").set_defaults(func=cmd_restore)
-    chrome = sub.add_parser("chrome", help="Show or set who draws LibreOffice's chrome: qt (default), gtk or libreoffice")
+    chrome = sub.add_parser("chrome", help="Show or set who draws LibreOffice's chrome: gtk (default), qt or libreoffice")
     chrome.add_argument("mode", nargs="?", choices=CHROME_MODES)
     chrome.add_argument("--quiet", action="store_true")
     chrome.set_defaults(func=cmd_chrome)

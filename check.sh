@@ -75,19 +75,24 @@ grep -q 'NotebookbarColorTransparency" oor:op="fuse"><value>255<' "$xcu" \
   && pass "Tabbed UI keeps theme color" || bad "Tabbed UI keeps theme color"
 grep -q 'draw:color="#ff3d9a"' "$tmp/profile/config/omarchy.soc" && pass "palette .soc" || bad "palette .soc"
 
+[[ ! -e $tmp/.config/hypr/omaoffice-envs.lua ]] && ! grep -q omaoffice "$tmp/.config/hypr/hyprland.lua" \
+  && pass "backend left as Omarchy ships it by default" || bad "backend left as Omarchy ships it by default"
+"$here/bin/omaoffice" chrome qt --quiet
 grep -q 'hl.env("SAL_USE_VCLPLUGIN", "qt6")' "$tmp/.config/hypr/omaoffice-envs.lua" 2>/dev/null \
-  && pass "Qt backend by default (Omarchy's qtengine draws the chrome)" || bad "Qt backend by default"
+  && pass "chrome qt sets the Qt backend" || bad "chrome qt sets the Qt backend"
 grep -q 'require("hypr.omaoffice-envs")' "$tmp/.config/hypr/hyprland.lua" && pass "hyprland.lua requires env file" || bad "hyprland.lua requires env file"
 grep -qx 'SAL_USE_VCLPLUGIN=qt6' "$tmp/.config/environment.d/99-omaoffice.conf" && pass "environment.d entry" || bad "environment.d entry"
 "$here/bin/omaoffice" sync --quiet
 [[ $(grep -c 'omaoffice:start' "$tmp/.config/hypr/hyprland.lua") == 1 ]] && pass "env block written once" || bad "env block written once"
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "chrome qt keeps LibreOffice UI theming off" || bad "chrome qt keeps LibreOffice UI theming off"
 "$here/bin/omaoffice" chrome gtk --quiet
 [[ ! -e $tmp/.config/hypr/omaoffice-envs.lua ]] && ! grep -q omaoffice "$tmp/.config/hypr/hyprland.lua" \
   && pass "chrome gtk drops the Qt env" || bad "chrome gtk drops the Qt env"
 "$here/bin/omaoffice" chrome libreoffice --quiet
 grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>1<' "$xcu" && pass "chrome libreoffice turns UI theming on" || bad "chrome libreoffice turns UI theming on"
-"$here/bin/omaoffice" chrome qt --quiet
-grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "chrome qt turns it off" || bad "chrome qt turns it off"
+"$here/bin/omaoffice" chrome gtk --quiet
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "chrome gtk turns it off" || bad "chrome gtk turns it off"
+"$here/bin/omaoffice" chrome qt --quiet  # restore below must take the Qt env out too
 
 "$here/bin/omaoffice" sync --quiet
 [[ $(grep -c 'oor:name="Omarchy"' "$xcu") == 1 ]] && pass "re-apply is idempotent" || bad "re-apply is idempotent"
