@@ -529,6 +529,15 @@ def remove_chrome_env() -> None:
         if HYPR_START in content:
             atomic_write(hl, remove_marked(content, HYPR_START, HYPR_END))
     _systemd_env(None)
+    # Hyprland keeps an env it once set even after the line is gone from its
+    # config; blank it so keybind launches fall back to LibreOffice's default
+    # backend now (an empty SAL_USE_VCLPLUGIN counts as unset). Login clears it.
+    if home() == Path.home() and shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        try:
+            subprocess.run(["hyprctl", "eval", f'hl.env("{ENV_NAME}", "")'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
 
 def owned_items(palette: dict[str, Any]) -> list[str]:
