@@ -14,6 +14,8 @@ bad()  { printf 'FAIL %s\n' "$1"; fail=1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 real_omarchy="${OMARCHY_PATH:-/usr/share/omarchy}"
+mkdir -p "$tmp/.config/hypr"
+printf 'require("hypr.autostart")\n' >"$tmp/.config/hypr/hyprland.lua"
 mkdir -p "$tmp/themes/fixture" "$tmp/.config/omarchy/themes" "$tmp/.local/state/omarchy/current" \
   "$tmp/profile" "$tmp/flatpak-profile"
 cat >"$tmp/themes/fixture/colors.toml" <<'TOML'
@@ -63,7 +65,7 @@ grep -q '<node oor:name="DocColor"><prop oor:name="Color" oor:op="fuse"><value>7
   && pass "page uses background" || bad "page uses background"
 grep -q '<node oor:name="AppBackground"><prop oor:name="Color" oor:op="fuse"><value>262668</value>' "$xcu" \
   && pass "app background uses darker_background" || bad "app background uses darker_background"
-grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "GTK draws the chrome by default" || bad "GTK draws the chrome by default"
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "LibreOffice UI theming off by default" || bad "LibreOffice UI theming off by default"
 grep -q 'oor:name="ApplicationAppearance" oor:op="fuse"><value>2<' "$xcu" && pass "dark appearance" || bad "dark appearance"
 grep -q 'oor:name="UseOnlyWhiteDocBackground" oor:op="fuse"><value>false<' "$xcu" && pass "page not forced white" || bad "page not forced white"
 grep -q '<node oor:name="MenuHighlightTextColor"><prop oor:name="Color" oor:op="fuse"><value>722456<' "$xcu" \
@@ -73,10 +75,19 @@ grep -q 'NotebookbarColorTransparency" oor:op="fuse"><value>255<' "$xcu" \
   && pass "Tabbed UI keeps theme color" || bad "Tabbed UI keeps theme color"
 grep -q 'draw:color="#ff3d9a"' "$tmp/profile/config/omarchy.soc" && pass "palette .soc" || bad "palette .soc"
 
+grep -q 'hl.env("SAL_USE_VCLPLUGIN", "qt6")' "$tmp/.config/hypr/omaoffice-envs.lua" 2>/dev/null \
+  && pass "Qt backend by default (Omarchy's qtengine draws the chrome)" || bad "Qt backend by default"
+grep -q 'require("hypr.omaoffice-envs")' "$tmp/.config/hypr/hyprland.lua" && pass "hyprland.lua requires env file" || bad "hyprland.lua requires env file"
+grep -qx 'SAL_USE_VCLPLUGIN=qt6' "$tmp/.config/environment.d/99-omaoffice.conf" && pass "environment.d entry" || bad "environment.d entry"
+"$here/bin/omaoffice" sync --quiet
+[[ $(grep -c 'omaoffice:start' "$tmp/.config/hypr/hyprland.lua") == 1 ]] && pass "env block written once" || bad "env block written once"
+"$here/bin/omaoffice" chrome gtk --quiet
+[[ ! -e $tmp/.config/hypr/omaoffice-envs.lua ]] && ! grep -q omaoffice "$tmp/.config/hypr/hyprland.lua" \
+  && pass "chrome gtk drops the Qt env" || bad "chrome gtk drops the Qt env"
 "$here/bin/omaoffice" chrome libreoffice --quiet
 grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>1<' "$xcu" && pass "chrome libreoffice turns UI theming on" || bad "chrome libreoffice turns UI theming on"
-"$here/bin/omaoffice" chrome gtk --quiet
-grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "chrome gtk turns it off" || bad "chrome gtk turns it off"
+"$here/bin/omaoffice" chrome qt --quiet
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "chrome qt turns it off" || bad "chrome qt turns it off"
 
 "$here/bin/omaoffice" sync --quiet
 [[ $(grep -c 'oor:name="Omarchy"' "$xcu") == 1 ]] && pass "re-apply is idempotent" || bad "re-apply is idempotent"
@@ -91,6 +102,8 @@ OMAOFFICE_ASSUME_RUNNING=0 "$here/bin/omaoffice" apply-when-closed
 
 "$here/bin/omaoffice" restore 2>/dev/null
 grep -q 'oor:name="Omarchy"' "$xcu" && bad "restore removes scheme" || pass "restore removes scheme"
+[[ ! -e $tmp/.config/hypr/omaoffice-envs.lua ]] && ! grep -q omaoffice "$tmp/.config/hypr/hyprland.lua" \
+  && pass "restore removes the Qt env" || bad "restore removes the Qt env"
 grep -q '<value>Dracula</value>' "$xcu" && pass "restore puts back your scheme" || bad "restore puts back your scheme"
 grep -q 'LibreOfficeTheme' "$xcu" && bad "restore drops UI theming" || pass "restore drops UI theming"
 [[ -f $tmp/profile/config/omarchy.soc ]] && bad "restore removes palette" || pass "restore removes palette"
