@@ -29,6 +29,9 @@ from xml.sax.saxutils import escape, unescape
 
 import omakit
 from omakit import (
+    active_border_colors,
+    paint_wallpaper,
+    window_border,
     atomic_write,
     contrast_ratio,
     ensure_extender_parent,
@@ -829,7 +832,7 @@ def try_font(size: int, serif: bool = False, bold: bool = False):
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 SAFE_Y = 40
-MOCKUP_LAYOUT_VERSION = "6"
+MOCKUP_LAYOUT_VERSION = "7"
 # The picker's side stripes show this band of a 1536-wide picture, slant
 # included; mockup text stays out of it.
 BAND_LEFT, BAND_RIGHT = 604, 932
@@ -964,7 +967,8 @@ def _icon(draw, x: int, y: int, kind: int, fill) -> None:
 
 
 def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = MOCKUP_SIZE,
-                  chrome: str | None = None, wallpaper: Path | None = None) -> Path:
+                  chrome: str | None = None, wallpaper: Path | None = None,
+                  border: list[tuple[int, int, int]] | None = None) -> Path:
     """Writer in its default layout, the theme on the page and around it, and
     the toolbars this machine will show: stock Adwaita-dark, or themed when
     Chroma (or a chrome opt-in) paints them. See mockup_chrome()."""
@@ -972,13 +976,16 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
     rgb = lambda key: hex_to_rgb(palette[key])  # noqa: E731
     st = chrome_colors(palette, chrome or mockup_chrome())
     img = Image.new("RGB", size, rgb("darker_background"))
+    # On the theme's own desktop, like Omarchy's theme previews.
+    paint_wallpaper(img, wallpaper, rgb("darker_background"))
     draw = ImageDraw.Draw(img)
     ui = try_font(15)
     ui_sm = try_font(13)
     ui_bold = try_font(16, bold=True)
 
     x0, y0, x1, y1 = SAFE_X, SAFE_Y, w - SAFE_X, h - SAFE_Y
-    draw.rectangle((x0, y0, x1, y1), fill=st["bar"], outline=st["field_edge"])
+    draw.rectangle((x0, y0, x1, y1), fill=st["bar"])
+    window_border(img, (x0, y0, x1, y1), border or [rgb("accent")])
 
     # Menu bar
     menu_h = 27
@@ -1203,7 +1210,11 @@ def generate_preview(slug: str, *, force: bool = False) -> Path:
     fp = _preview_fingerprint(slug)
     if not force and _preview_fresh(dest, fp):
         return dest
-    render_mockup(palette_from_theme(slug), dest, wallpaper=_first_wallpaper(slug))
+    render_mockup(
+        palette_from_theme(slug), dest,
+        wallpaper=_first_wallpaper(slug),
+        border=active_border_colors(theme_dir(slug)),
+    )
     _write_preview_meta(dest, fp)
     return dest
 
