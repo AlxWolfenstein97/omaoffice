@@ -1,177 +1,227 @@
 # OmaOffice
 
-**Omarchy themes your desktop. OmaOffice carries the same palette into
-LibreOffice's page: the paper you write on, its text, links and marks, and the
-background around it. It is a Catppuccin-shaped extender: Catppuccin's
-official LibreOffice port decides where every color goes, and your Omarchy
-theme fills them in. Pair it with [Chroma](https://github.com/AlxWolfenstein97/chroma)
-and the toolbars follow too.**
+**LibreOffice gives you a white page in every Omarchy theme. OmaOffice colors
+the page from your theme: the paper, the text, links, spelling marks, the
+spreadsheet grid and the color pickers. Pair it with
+[Chroma](https://github.com/AlxWolfenstein97/chroma) and the toolbars follow
+too.**
 
 ![OmaOffice on Hackerman, live: with Chroma top left, OmaOffice alone bottom right](preview.png)
-
-Stock Omarchy leaves LibreOffice on its defaults, with a white page in every
-theme. OmaOffice closes that gap with a picker of mock Writer windows, one per
-installed theme, and an apply step that writes what LibreOffice understands.
-Pick once, or let `omarchy theme set` keep LibreOffice in step after that.
-
-## Two surfaces, two plugins
-
-LibreOffice is two things to theme. The **page** (paper, text, links,
-spelling marks, Calc grid, code colors) is LibreOffice's own color scheme.
-The **toolbars, menus and dialogs** are drawn by the GTK toolkit, like any GTK
-app. Catppuccin's port draws the same line: it ships page colors only and
-leaves the toolbars to your GTK theme.
-
-So OmaOffice does the page, and the toolbars are whatever paints GTK on your
-machine. With [Chroma](https://github.com/AlxWolfenstein97/chroma) that is
-your theme, light themes included. Without it, the Adwaita-dark grey Omarchy
-ships for LibreOffice, light themes included. Either works; together is the
-intended look. Each image here splits on the diagonal, Catppuccin-style: with
-Chroma top left, OmaOffice alone bottom right.
-
-![OmaOffice on Catppuccin Latte, live: with Chroma top left, OmaOffice alone bottom right](preview-latte.png)
-
-The picker draws the path you actually have: themed toolbars when Chroma's
-theme hook is installed (or a `chrome` opt-in below is on), stock grey
-otherwise. Install or remove Chroma and the tiles redraw.
-
-| Live Writer on Hackerman, default layout | Picker mockups for Hackerman, drawn from `colors.toml` |
-|---|---|
-| ![Live LibreOffice Writer on Hackerman, both paths](preview.png) | ![Appearance → Extenders → LibreOffice mockups for Hackerman, both paths](mockup.png) |
-
-## Catppuccin-shaped
-
-The Oma extenders share one rule. Where a program has an official Catppuccin
-port, that port decides which palette color goes where. OmaOffice uses the
-port's color layout and fills it from your theme's `colors.toml`, so it works
-with every installed theme: stock, your own, and third-party.
-
-Catppuccin's port is two files per flavor: an `.xcu` color scheme for the page
-and an `.soc` palette for the color pickers. OmaOffice writes the same two.
-
-| Part | Where its colors come from |
-|------|----------------------------|
-| Page, text, links, spelling, field shading, Calc grid, Basic and SQL syntax | Catppuccin's `.xcu`, role for role. |
-| Color picker palette | Catppuccin's `.soc`: the same 11 swatches by name and order (their names come from Dracula's palette), saved as the "omarchy" palette. |
-| Menus, toolbars, sidebar, dialogs, buttons | Your GTK theme, as in Catppuccin's port. OmaOffice never swaps LibreOffice's backend unless you ask. |
-| Picker mockups | Writer with the page zoomed to the window and laid out like a magazine page: two-color title, byline, colored lead-in, spelling mark, red closing line and link in two text columns (the text as in Dracula's LibreOffice screenshot), with the theme's first wallpaper as a picture between them and a small table filled with the color-picker palette under it, where the picker's side stripes land. Illustrations, not captures. |
-
-`tests/catppuccin_parity.py` feeds Catppuccin's own Mocha and Latte palettes
-in and compares 108 colors with the `.xcu` and `.soc` files Catppuccin ships.
-Where Omarchy has no slot for a Catppuccin color, the nearest slot stands in
-and the test lists it: mauve and pink share Omarchy's one magenta slot,
-rosewater uses the foreground, sky uses cyan. Two scheme roles are gone from
-LibreOffice 26.8.
-
-## What you get
-
-- **Appearance → Extenders → LibreOffice** in the Omarchy menu, the same
-  image-picker flow as the other Appearance screens.
-- **Every theme** with a `colors.toml`. Stock themes built for other hardware
-  are hidden, matching `omarchy theme list`.
-- **Theme mixing.** Pick a different theme than the desktop's and LibreOffice
-  keeps it through desktop theme switches. Pick the desktop's own theme, or
-  run `omaoffice follow`, and it follows the desktop again.
-- **A matching color palette.** LibreOffice's color pickers get an Omarchy
-  palette (`omarchy.soc`) shaped like Catppuccin's, so text and fill colors
-  come from the theme too.
-- **The Tabbed layout** keeps the theme. LibreOffice normally tints it with a
-  fixed color per app: blue for Writer, green for Calc.
-- **Safe with LibreOffice open.** LibreOffice rewrites its settings when it
-  quits, so OmaOffice waits until the last LibreOffice window closes, then
-  applies the theme.
-- **A first launch that is already themed.** If LibreOffice has never been
-  opened, OmaOffice sets up its profile.
 
 ## Install
 
 LibreOffice comes with Omarchy. If you removed it, put it back first with
 `omarchy pkg add libreoffice-fresh`.
 
+For themed toolbars and menus too, install
+[Chroma](https://github.com/AlxWolfenstein97/chroma) as well (or use the
+built-in option under [Toolbars without Chroma](#toolbars-without-chroma)).
+
+Then add OmaOffice. It's on the [Omarchy plugin marketplace](https://plugins.omarchy.org/plugin.html?id=io.github.alxwolfenstein97.omaoffice)
+as a manual setup. Paste this into a terminal:
+
 ```bash
 omarchy plugin add https://github.com/AlxWolfenstein97/omaoffice.git --enable
 ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice/install.sh
 ```
 
-The installer asks before it adds the theme-set hook and the Appearance menu
-row. `--yes` adds both without asking. It installs `python-pillow` if it is
-missing, because the mockups are drawn with it. After that, shell restarts only
-put back what you agreed to.
+The second line asks before it adds a LibreOffice entry to your Appearance
+menu and keeps LibreOffice in step with theme switches. If Pillow
+(`python-pillow`, which draws the picker's pictures) isn't installed yet, it
+offers to install that too. Add `--yes` to answer yes to everything.
 
-## How it works
+## Use it
 
-1. On a theme change (hook) or a pick (menu), `omaoffice set` writes an
-   `Omarchy` color scheme into LibreOffice's settings file
-   (`registrymodifications.xcu`, in every native and Flatpak profile), selects
-   it, drops the Tabbed tint, and writes the `omarchy.soc` palette next to it.
-   It edits only its own entries.
-2. If LibreOffice is open, the theme is queued and applied when it closes.
+- **Switch themes as usual,** then open LibreOffice. LibreOffice only reads
+  its colors when it starts, so if it was open, the new theme lands as soon as
+  you close the last LibreOffice window.
+- **Pick a look by hand** in **Appearance > Extenders > LibreOffice**. It's
+  the same image picker as Theme and Background, with one picture per
+  installed theme.
+- **Mix themes.** Pick a different theme there than your desktop's, and
+  LibreOffice keeps it when you change the desktop theme. Pick your desktop's
+  own theme again, or run `omaoffice follow`, to follow it once more.
+- **Use the theme's colors in documents.** The color pickers for text and
+  fill get an "omarchy" palette with the theme's red, orange, yellow, green,
+  cyan, purple and the rest.
 
-```sh
-omaoffice list
-omaoffice set tokyo-night     # pin a theme (the desktop's own theme unpins)
-omaoffice follow              # stop pinning, follow the desktop
-omaoffice sync                # apply the pin, or the desktop's theme
-omaoffice preview [theme]     # render mockups
-omaoffice chrome [gtk|qt|libreoffice]
-omaoffice restore             # take it all out and put back your settings
-```
+Never opened LibreOffice yet? OmaOffice sets up its settings folder so the
+very first launch is already themed. The Tabbed toolbar layout keeps the theme
+too: LibreOffice normally tints it blue for Writer and green for Calc.
 
-Two opt-ins change who draws the chrome. `omaoffice chrome qt` moves
-LibreOffice to its Qt backend so Omarchy's `qtengine` colors it. It sets
-`SAL_USE_VCLPLUGIN=qt6` (read only by LibreOffice) the way OmaCursor sets
-`XCURSOR_THEME`: a generated `~/.config/hypr/omaoffice-envs.lua` and an
-`environment.d` entry. The app launcher sees it after your next login.
-`omaoffice chrome libreoffice` uses LibreOffice's own UI theming on GTK. It
-hardcodes a few colors, such as GNOME's red on "Don't Save", and
-`tests/lo_gtk_contrast.py` checks the colors around them against every theme
-Omarchy ships. `omaoffice chrome gtk` goes back to the default.
+![OmaOffice on Catppuccin Latte, live: with Chroma top left, OmaOffice alone bottom right](preview-latte.png)
 
-## Disable vs remove
+## Page and toolbars
 
-| Action | What happens |
-|--------|--------------|
-| `omarchy plugin disable …` | The shell service stops. The theme-set hook still keeps LibreOffice in step. |
-| `./uninstall.sh` | Removes the menu row, the hook, the Qt opt-in if set, the Omarchy scheme and palette, and puts back the color scheme settings you had before. Close LibreOffice first. With `--yes` it also removes the plugin and drops only packages this install pulled. |
+LibreOffice has two parts to color, and they come from different places:
 
-## Limits, honestly
+- **The page** (paper, text, links, spelling marks, the Calc grid, code
+  colors) is LibreOffice's own color scheme. That's what OmaOffice does.
+- **The toolbars, menus and dialogs** are drawn by GTK, like any GTK app.
+  With Chroma they follow your theme, light themes included. Without it they
+  stay the dark gray Omarchy ships for LibreOffice.
 
-- **Document colors are not live.** LibreOffice reads its color scheme at
-  startup. Reopen it after a theme switch, or let the queue apply it when you
-  close it.
+Each picture here is split along the diagonal: with Chroma top left,
+OmaOffice alone bottom right. The picker draws whichever you have, and
+redraws when you add or remove Chroma.
+
+| Live Writer on Hackerman | The picker's pictures for Hackerman |
+|---|---|
+| ![Live LibreOffice Writer on Hackerman, both ways](preview.png) | ![OmaOffice's drawn pictures for Hackerman, both ways](mockup.png) |
+
+### Toolbars without Chroma
+
+Two built-in options change who draws the toolbars:
+
+- `omaoffice chrome qt` moves LibreOffice to its Qt look, which Omarchy
+  already colors from your theme. It takes effect after your next login.
+- `omaoffice chrome libreoffice` uses LibreOffice's own coloring on GTK. A
+  few of its colors are fixed, such as the red "Don't Save" button.
+
+`omaoffice chrome gtk` goes back to the default.
+
+## Turn it off or remove it
+
+| You want to | Do this |
+|-------------|---------|
+| Put back your own LibreOffice colors | Close LibreOffice, then run `omaoffice restore` |
+| Remove OmaOffice completely | Close LibreOffice, then run `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice/uninstall.sh --yes` |
+
+Removing it puts back the color settings you had before, and undoes the Qt
+option if you turned it on. LibreOffice stays installed.
+
+## Good to know
+
 - **Style previews in the Tabbed layout** ("Default Paragraph Style", "Body
-  Text") are drawn on white paper whatever the theme is.
-- **Flatpak LibreOffice** gets the colors, but not the `chrome qt` opt-in,
-  because Flatpak apps do not see your session environment.
+  Text") are always drawn on white paper. That's LibreOffice.
+- **Flatpak LibreOffice** gets the page colors, but not `chrome qt`: Flatpak
+  apps don't see your session's settings.
 
-## Check
+## Siblings
+
+Same idea for other apps: [OmaHud](https://github.com/AlxWolfenstein97/omahud),
+[OmaOBS](https://github.com/AlxWolfenstein97/omaobs),
+[OmaCursor](https://github.com/AlxWolfenstein97/omacursor),
+[OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
+[OmaVT](https://github.com/AlxWolfenstein97/omavt),
+[OmaWeb](https://github.com/AlxWolfenstein97/omaweb) and
+[Chroma](https://github.com/AlxWolfenstein97/chroma). Chroma's README tells the
+longer story of the family.
+
+<details>
+<summary><strong>How it works</strong> (for marketplace review and the curious)</summary>
+
+### What it writes
+
+- **An `Omarchy` color scheme** in LibreOffice's settings file,
+  `registrymodifications.xcu`, in every LibreOffice profile it finds (the
+  normal one and Flatpak's). It selects that scheme and sets
+  `NotebookbarColorTransparency` so the Tabbed layout drops its per-app tint.
+  Only OmaOffice's own entries are added or changed. Before the first change,
+  the settings it touches are saved, and `omaoffice restore` puts them back.
+- **A color palette**, `omarchy.soc`, next to it in each profile.
+- **A new profile**, `~/.config/libreoffice/4/user`, if LibreOffice has never
+  run, so the first launch is themed.
+- **While LibreOffice is open**, nothing is written: the theme is queued in
+  `~/.local/state/omarchy/omaoffice/pending`, and one waiting process applies
+  it after the last LibreOffice window closes, because LibreOffice rewrites
+  its settings file on exit.
+- **Only with `omaoffice chrome qt`:** `SAL_USE_VCLPLUGIN=qt6` (read only by
+  LibreOffice) in a generated `~/.config/hypr/omaoffice-envs.lua` and in
+  `environment.d`, the same way OmaCursor sets its pointer.
+- **The Appearance menu entry**, between `// omaoffice:start` markers. Install
+  keeps the Extenders in one order (`Cursor`, `OBS`, `Boot`, `VT`, `HUD`,
+  `LibreOffice`) under a shared lock, and removes leftover rows of siblings
+  whose folder was deleted without their uninstaller.
+- **A theme-set hook** at `~/.config/omarchy/hooks/theme-set.d/omaoffice`,
+  which runs `omaoffice sync` after every theme change. Install writes it and
+  uninstall deletes it by that name.
+- **Picker pictures** in `~/.cache/omarchy/omaoffice/previews/`.
+
+### Colors
+
+Where a program has an official Catppuccin port, the Oma plugins let that
+port decide which color goes where, and fill it from your theme's
+`colors.toml`. Catppuccin's LibreOffice port is two files per flavor: an
+`.xcu` color scheme for the page and an `.soc` palette for the color pickers.
+OmaOffice writes the same two, role for role. The palette keeps the port's 11
+swatches by name and order (the names come from Dracula's palette). The
+toolbars are left to GTK, as in Catppuccin's port.
+
+`tests/catppuccin_parity.py` feeds Catppuccin's own Mocha and Latte palettes
+in and compares 108 colors with the files Catppuccin ships (kept in
+`tests/reference/` with their MIT license and source commit). Where Omarchy
+has no slot for a Catppuccin color, the nearest one stands in and the test
+lists it: mauve and pink share Omarchy's one magenta, rosewater uses the
+foreground, sky uses cyan. Two scheme roles no longer exist in LibreOffice
+26.8. `tests/lo_gtk_contrast.py` checks the colors around LibreOffice's fixed
+ones (for `chrome libreoffice`) against every theme Omarchy ships.
+
+### Pictures
+
+Pillow draws Writer zoomed to a magazine page: a two-color title, a byline, a
+colored lead-in, a spelling mark, a red closing line and a link, in two text
+columns (the text is the one in Dracula's LibreOffice screenshot). Between the
+columns sit the theme's first wallpaper as a picture and, under it, a small
+table filled with the color-picker palette, so the picker's narrow side
+stripes show the theme's colors. The window sits on the same wallpaper,
+framed by Hyprland's 2 px border in the theme's active-border color, as in
+Omarchy 4.6.1's own theme previews. The toolbars are themed when Chroma's
+theme hook is installed or a `chrome` option is on, and stock gray otherwise.
+They're illustrations, not captures. Stock themes made for other hardware are
+left out, as in `omarchy theme list`.
+
+### Setup, consent and removal
+
+`omarchy plugin add` only copies the code. The menu entry and the hook change
+your Omarchy config, so `install.sh` asks first; `--yes` answers yes to both.
+When the shell starts, OmaOffice's service only restores what you already
+agreed to. Family shortcuts live in Chroma:
+`chroma/tools/arm-all-family.sh` sets up every installed sibling, and
+`chroma/tools/wipe-all-family.sh` runs each one's `uninstall.sh --yes`.
+
+`uninstall.sh --yes` runs `omaoffice restore` (if LibreOffice is open it
+says so and tells you to run that later), removes the menu entry, hook, Qt
+option, cache and state, removes Pillow only if this install pulled it in and
+nothing else needs it, then removes the plugin. Without `--yes` it asks about
+the package in the terminal. It leaves a small note at
+`~/.local/state/omarchy/omaoffice/uninstalled` that the next install reads and
+deletes; `wipe-all-family.sh --purge-tombstones` removes the notes too.
+
+`omarchy plugin disable` stops the shell service only: the theme-set hook
+keeps theming LibreOffice until you uninstall.
+
+### Command line
 
 ```sh
+omaoffice list                     # themes with a colors.toml
+omaoffice set tokyo-night          # apply; pins unless it's the desktop's theme
+omaoffice follow                   # stop pinning, follow the desktop
+omaoffice sync                     # apply the pin, or the desktop's theme
+omaoffice restore                  # take it all out, put back your settings
+omaoffice chrome [gtk|qt|libreoffice]
+omaoffice preview [theme]          # draw the pictures
+omaoffice switcher                 # open the picker, print the chosen theme
+omaoffice current                  # the theme last applied
 bash ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice/check.sh
 ```
 
-Runs in a throwaway profile, never yours. It covers apply, re-apply, the
-open-LibreOffice queue, restore, the chrome opt-ins, Catppuccin parity against the
-shipped port files (`tests/reference/`, with their MIT license and source
-commit), and contrast across every theme Omarchy ships.
+`check.sh` runs in a throwaway profile, never yours: apply, re-apply, the
+queue while LibreOffice is open, restore, the `chrome` options, Catppuccin
+parity and contrast across every stock theme.
 
-## Credits
+### Credits
 
-- [catppuccin/libreoffice](https://github.com/catppuccin/libreoffice) — the
-  color layout this plugin follows, and the reference files in its tests.
-- [dracula/libreoffice](https://github.com/dracula/libreoffice) — the
-  screenshot the picker mockups are shaped after.
-- Sibling extenders: [OmaCursor](https://github.com/AlxWolfenstein97/omacursor),
-  [OmaOBS](https://github.com/AlxWolfenstein97/omaobs),
-  [OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
-  [OmaVT](https://github.com/AlxWolfenstein97/omavt),
-  [OmaHud](https://github.com/AlxWolfenstein97/omahud),
-  [OmaWeb](https://github.com/AlxWolfenstein97/omaweb),
-  [Chroma](https://github.com/AlxWolfenstein97/chroma).
-- [Omarchy](https://omarchy.org/) — `colors.toml`, the Appearance
-  image picker and the `theme-set` hooks.
+- [catppuccin/libreoffice](https://github.com/catppuccin/libreoffice): the
+  color layout, and the reference files in the tests.
+- [dracula/libreoffice](https://github.com/dracula/libreoffice): the
+  screenshot the pictures are shaped after.
+- [Omarchy](https://omarchy.org/): `colors.toml`, the image picker and
+  `theme-set` hooks.
+
+</details>
 
 ## License
 
-MIT — see [LICENSE](LICENSE). `tests/reference/` holds Catppuccin's files under
+MIT, see [LICENSE](LICENSE). `tests/reference/` holds Catppuccin's files under
 their own MIT license.
