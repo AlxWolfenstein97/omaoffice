@@ -1,72 +1,60 @@
-"""Check that OmaOffice gives every LibreOffice document role the palette slot
-Catppuccin's own LibreOffice port gives it (templates/libreoffice-xcu.tera),
-using stock Omarchy Catppuccin as input.
+"""OmaOffice against the files Catppuccin's LibreOffice port ships.
 
-Omarchy's Catppuccin palette is not byte-identical to Catppuccin Mocha, so this
-compares *slots*: where Catppuccin uses surface0, OmaOffice must use Omarchy's
-lighter_background, and so on. Run: python3 tests/catppuccin_parity.py
-(exit 1 on any mismatch).
+Feeds Catppuccin's own Mocha and Latte palettes (tests/reference/*/colors.toml,
+in Omarchy slots) to OmaOffice and compares every document color with
+catppuccin-{mocha,latte}-blue.xcu from catppuccin/libreoffice, value for value.
+Run: python3 tests/catppuccin_parity.py  (exit 1 on any mismatch)
 """
+import os
 import re
 import sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
+ref = here / "reference"
+os.environ["OMARCHY_PATH"] = str(ref)          # stock themes = the two flavors
+os.environ["OMAOFFICE_HOME"] = str(ref / ".no-home")  # no user themes
 sys.path.insert(0, str(here.parent / "lib"))
 import omaoffice  # noqa: E402
 
-# Catppuccin slot -> Omarchy slot. Mauve has no Omarchy slot; Omarchy's
-# purple resolves to magenta, which is what OmaOffice uses for it.
-SLOT = {
-    "base": "background", "crust": "darker_background", "surface0": "lighter_background",
-    "surface2": "muted", "text": "foreground", "accent": "accent", "blue": "blue",
-    "green": "green", "yellow": "yellow", "red": "red", "teal": "cyan",
-    "pink": "magenta", "mauve": "magenta", "peach": "orange",
+# Catppuccin roles OmaOffice deliberately does not match, with the reason.
+ALLOWED = {
+    "LinksVisited": "mauve; Omarchy has a single magenta slot, which carries pink",
+    "BASICNumber": "mauve; same reason",
+    "ObjectBoundaries": "not in LibreOffice 26.8's ColorScheme schema",
+    "WriterScriptIndicator": "not in LibreOffice 26.8's ColorScheme schema",
 }
 
-# Role -> Catppuccin slot, from catppuccin/libreoffice templates/libreoffice-xcu.tera.
-CATPPUCCIN = {
-    "Links": "accent", "Spell": "red", "Shadow": "text", "CalcGrid": "surface2",
-    "CalcText": "accent", "DocColor": "base", "DrawGrid": "surface0",
-    "HTMLSGML": "blue", "CalcValue": "blue", "SQLComment": "blue", "BASICComment": "blue",
-    "CalcPageBreak": "blue", "CalcPageBreakManual": "blue", "WriterPageBreaks": "blue",
-    "FontColor": "text", "HTMLUnknown": "text", "SQLOperator": "text", "WriterDirectCursor": "text",
-    "SQLNumber": "green", "BASICOperator": "green", "CalcFormula": "green", "HTMLComment": "green",
-    "SQLIdentifier": "green", "SQLString": "yellow", "BASICString": "yellow",
-    "SmartTags": "pink", "CalcReference": "pink", "BASICError": "red", "HTMLKeyword": "red",
-    "CalcDetectiveError": "red", "SQLKeyword": "teal", "CalcDetective": "teal",
-    "BASICIdentifier": "teal", "WriterHeaderFooterMark": "teal", "BASICNumber": "mauve",
-    "BASICKeyword": "peach", "SQLParameter": "peach", "LinksVisited": "mauve",
-    "AppBackground": "crust", "DocBoundaries": "base", "TableBoundaries": "base",
-    "WriterIdxShadings": "base", "WriterFieldShadings": "base", "WriterSectionBoundaries": "base",
-    "WriterTextGrid": "base", "CalcNotesBackground": "base", "CalcPageBreakAutomatic": "base",
-    "CalcProtectedBackground": "base",
-}
-# Catppuccin sets these visibility flags to true.
-VISIBLE = {"Links", "Shadow", "DrawGrid", "WriterDirectCursor", "LinksVisited", "DocBoundaries",
-           "TableBoundaries", "WriterIdxShadings", "WriterFieldShadings", "WriterSectionBoundaries"}
+
+def nodes(xml: str) -> dict[str, tuple[int, bool | None]]:
+    out = {}
+    for name, body in re.findall(r'<node oor:name="([A-Za-z0-9]+)">(.*?)</node>', xml):
+        color = int(re.search(r'"Color"[^>]*><value>(\d+)<', body).group(1))
+        vis = re.search(r'"IsVisible"[^>]*><value>(true|false)<', body)
+        out[name] = (color, None if vis is None else vis.group(1) == "true")
+    return out
 
 
 def main() -> int:
-    palette = omaoffice.palette_from_theme("catppuccin")
-    item = omaoffice.render_scheme_item(palette)
-    nodes = dict(re.findall(r'<node oor:name="([A-Za-z0-9]+)">(.*?)</node>', item))
-    bad = []
-    for role, cslot in CATPPUCCIN.items():
-        body = nodes.get(role)
-        if body is None:
-            bad.append(f"{role}: missing")
-            continue
-        got = int(re.search(r'"Color"[^>]*><value>(\d+)<', body).group(1))
-        want = omaoffice.lo_int(palette[SLOT[cslot]])
-        if got != want:
-            bad.append(f"{role}: #{got:06x}, Catppuccin slot {cslot} → #{want:06x}")
-        if role in VISIBLE and "<value>true</value>" not in body:
-            bad.append(f"{role}: IsVisible should be true")
+    bad, checked = [], 0
+    for flavor in ("mocha", "latte"):
+        want = nodes((ref / f"catppuccin-{flavor}-blue.xcu").read_text(encoding="utf-8"))
+        got = nodes(omaoffice.render_scheme_item(omaoffice.palette_from_theme(flavor)))
+        for role, (color, visible) in want.items():
+            if role in ALLOWED:
+                continue
+            checked += 1
+            if role not in got:
+                bad.append(f"{flavor} {role}: missing")
+                continue
+            if got[role][0] != color:
+                bad.append(f"{flavor} {role}: #{got[role][0]:06x}, Catppuccin ships #{color:06x}")
+            if visible and got[role][1] is not True:
+                bad.append(f"{flavor} {role}: IsVisible should be true")
     if bad:
         print("\n".join(bad))
         return 1
-    print(f"catppuccin parity: {len(CATPPUCCIN)} roles match")
+    print(f"catppuccin parity: {checked} roles match the shipped Mocha and Latte files")
     return 0
 
 

@@ -88,6 +88,7 @@ PALETTE_MARKER = f"<!-- {PLUGIN_ID} -->"
 
 # LibreOffice enums (include/vcl/themecolors.hxx): ThemeState ENABLED = 1,
 # AppearanceMode LIGHT = 1 / DARK = 2.
+THEME_DISABLED = 0
 THEME_ENABLED = 1
 APPEARANCE_LIGHT = 1
 APPEARANCE_DARK = 2
@@ -441,11 +442,34 @@ def prop_item(path: str, name: str, value: str) -> str:
     )
 
 
+CHROME_MODES = ("gtk", "libreoffice")
+
+
+def chrome_mode() -> str:
+    """Who draws the window chrome.
+
+    gtk (default): LibreOffice's own UI theming stays off and the GTK theme
+    (Chroma, on Omarchy) draws menus, toolbars, dialogs and buttons, the same
+    as every other GTK app, destructive red included.
+    libreoffice: LibreOffice's UI theming paints the chrome from the scheme's
+    UI colors. Needed only where the GTK theme does not follow the palette;
+    LibreOffice then hardcodes some details (its red "Don't Save" button)."""
+    try:
+        mode = (paths()["state"] / "chrome").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "gtk"
+    return mode if mode in CHROME_MODES else "gtk"
+
+
 def owned_items(palette: dict[str, Any]) -> list[str]:
     return [
         render_scheme_item(palette),
         prop_item(CURRENT_PATH, "CurrentColorScheme", SCHEME_NAME),
-        prop_item(APPEARANCE_PATH, "LibreOfficeTheme", str(THEME_ENABLED)),
+        prop_item(
+            APPEARANCE_PATH,
+            "LibreOfficeTheme",
+            str(THEME_ENABLED if chrome_mode() == "libreoffice" else THEME_DISABLED),
+        ),
         prop_item(
             APPEARANCE_PATH,
             "ApplicationAppearance",
@@ -1031,6 +1055,17 @@ def cmd_restore(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_chrome(args: argparse.Namespace) -> int:
+    if not args.mode:
+        print(chrome_mode())
+        return 0
+    state = paths()["state"]
+    state.mkdir(parents=True, exist_ok=True)
+    atomic_write(state / "chrome", args.mode + "\n")
+    slug = current_omaoffice_slug() or current_omarchy_slug()
+    return set_theme(slug, quiet=args.quiet) if slug else 0
+
+
 def cmd_switcher(_: argparse.Namespace) -> int:
     generate_all_previews()
     preview_dir = paths()["cache"] / "previews"
@@ -1110,6 +1145,10 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument("--quiet", action="store_true")
     sync.set_defaults(func=cmd_sync)
     sub.add_parser("restore", help="Remove the Omarchy scheme and put back your own LibreOffice settings").set_defaults(func=cmd_restore)
+    chrome = sub.add_parser("chrome", help="Show or set who draws LibreOffice's chrome: gtk (default) or libreoffice")
+    chrome.add_argument("mode", nargs="?", choices=CHROME_MODES)
+    chrome.add_argument("--quiet", action="store_true")
+    chrome.set_defaults(func=cmd_chrome)
     sub.add_parser("apply-when-closed", help=argparse.SUPPRESS).set_defaults(func=cmd_apply_when_closed)
     sub.add_parser("switcher", help="Open the mockup picker and print the selected slug").set_defaults(func=cmd_switcher)
     sub.add_parser("install-menu", help="Add Appearance > Extenders > LibreOffice").set_defaults(func=cmd_install_menu)

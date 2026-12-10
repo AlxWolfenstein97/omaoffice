@@ -63,7 +63,7 @@ grep -q '<node oor:name="DocColor"><prop oor:name="Color" oor:op="fuse"><value>7
   && pass "page uses background" || bad "page uses background"
 grep -q '<node oor:name="AppBackground"><prop oor:name="Color" oor:op="fuse"><value>262668</value>' "$xcu" \
   && pass "app background uses darker_background" || bad "app background uses darker_background"
-grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>1<' "$xcu" && pass "UI theming on" || bad "UI theming on"
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "GTK draws the chrome by default" || bad "GTK draws the chrome by default"
 grep -q 'oor:name="ApplicationAppearance" oor:op="fuse"><value>2<' "$xcu" && pass "dark appearance" || bad "dark appearance"
 grep -q 'oor:name="UseOnlyWhiteDocBackground" oor:op="fuse"><value>false<' "$xcu" && pass "page not forced white" || bad "page not forced white"
 grep -q '<node oor:name="MenuHighlightTextColor"><prop oor:name="Color" oor:op="fuse"><value>722456<' "$xcu" \
@@ -72,6 +72,11 @@ grep -q '<node oor:name="MenuHighlightTextColor"><prop oor:name="Color" oor:op="
 grep -q 'NotebookbarColorTransparency" oor:op="fuse"><value>255<' "$xcu" \
   && pass "Tabbed UI keeps theme color" || bad "Tabbed UI keeps theme color"
 grep -q 'draw:color="#ff3d9a"' "$tmp/profile/config/omarchy.soc" && pass "palette .soc" || bad "palette .soc"
+
+"$here/bin/omaoffice" chrome libreoffice --quiet
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>1<' "$xcu" && pass "chrome libreoffice turns UI theming on" || bad "chrome libreoffice turns UI theming on"
+"$here/bin/omaoffice" chrome gtk --quiet
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>0<' "$xcu" && pass "chrome gtk turns it off" || bad "chrome gtk turns it off"
 
 "$here/bin/omaoffice" sync --quiet
 [[ $(grep -c 'oor:name="Omarchy"' "$xcu") == 1 ]] && pass "re-apply is idempotent" || bad "re-apply is idempotent"
@@ -102,16 +107,14 @@ cp "$stock/fixture/colors.toml" "$stock/arm-only/"
 printf 'anduril,bluechip\n' >"$stock/arm-only/hardware"
 grep -qx 'arm-only' <<<"$("$here/bin/omaoffice" list)" && bad "stock hardware theme hidden" || pass "stock hardware theme hidden"
 
-if [[ -f $real_omarchy/themes/catppuccin/colors.toml ]]; then
-  if out=$(OMARCHY_PATH="$real_omarchy" OMAOFFICE_HOME="$tmp/parity-home" python3 "$here/tests/catppuccin_parity.py" 2>&1); then
-    pass "${out##*$'\n'}"
-  else
-    bad "catppuccin parity: $out"
-  fi
+if out=$(python3 "$here/tests/catppuccin_parity.py" 2>&1); then
+  pass "${out##*$'\n'}"
+else
+  bad "catppuccin parity: $out"
 fi
 
 if [[ -d $real_omarchy/themes ]]; then
-  if out=$(OMARCHY_PATH="$real_omarchy" OMAOFFICE_HOME="$HOME" python3 "$here/tests/lo_gtk_contrast.py" 2>&1); then
+  if out=$(OMARCHY_PATH="$real_omarchy" OMAOFFICE_HOME="$tmp/contrast-home" python3 "$here/tests/lo_gtk_contrast.py" 2>&1); then
     pass "${out##*$'\n'}"
   else
     bad "gtk contrast: $out"

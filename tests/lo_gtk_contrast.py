@@ -1,9 +1,13 @@
-"""Every installed theme must keep LibreOffice's GTK-drawn controls readable.
+"""Every theme Omarchy ships must keep LibreOffice's GTK-drawn controls readable.
 
 LibreOffice 26.8 builds GTK CSS from the scheme's UI colors
 (vcl/unx/gtk3/custom-theme.cxx): checked radios/checkboxes are filled with
 ActiveColor under a hardcoded rgba(17, 17, 27, 0.87) mark, and their outline
 is SeparatorColor. Both need 3:1 (WCAG 1.4.11 non-text contrast).
+Only Omarchy's stock themes are checked ($OMARCHY_PATH/themes), never user
+themes, so a new Omarchy theme is covered as soon as it ships and a failure
+means the mapping needs work. These roles matter in `omaoffice chrome
+libreoffice` mode; in the default gtk mode the GTK theme draws the controls.
 Run: python3 tests/lo_gtk_contrast.py  (exit 1 on any failure)
 """
 import sys
@@ -14,7 +18,13 @@ import omaoffice  # noqa: E402
 from omakit import contrast_ratio  # noqa: E402
 
 bad = []
-themes = omaoffice.list_theme_slugs()
+import omakit  # noqa: E402
+
+stock = omakit.omarchy_path() / "themes"
+themes = omakit.list_theme_slugs(Path("/nonexistent"), stock)
+if not themes:
+    print(f"no stock themes under {stock}")
+    sys.exit(1)
 for slug in themes:
     p = omaoffice.palette_from_theme(slug)
     ui = {role: p[key] for role, key in omaoffice.UI_ROLES}
@@ -30,4 +40,4 @@ for slug in themes:
 if bad:
     print("\n".join(bad))
     sys.exit(1)
-print(f"gtk contrast: {len(themes)} themes pass")
+print(f"gtk contrast: {len(themes)} Omarchy themes pass")
