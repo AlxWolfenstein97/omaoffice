@@ -829,7 +829,35 @@ def try_font(size: int, serif: bool = False, bold: bool = False):
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 SAFE_Y = 40
-MOCKUP_LAYOUT_VERSION = "4"
+MOCKUP_LAYOUT_VERSION = "5"
+# The picker's side stripes show this band of a 1536-wide picture, slant
+# included; mockup text stays out of it.
+BAND_LEFT, BAND_RIGHT = 604, 932
+_WALLPAPER_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def _first_wallpaper(slug: str) -> Path | None:
+    """The theme's first still wallpaper, the one Omarchy shows first."""
+    directory = theme_dir(slug)
+    folder = (directory / "backgrounds") if directory else None
+    if not folder or not folder.is_dir():
+        return None
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() in _WALLPAPER_SUFFIXES and path.is_file():
+            return path
+    return None
+
+
+def _cover(image: Image.Image, box_w: int, box_h: int) -> Image.Image:
+    image = image.convert("RGB")
+    scale = max(box_w / image.width, box_h / image.height)
+    resized = image.resize(
+        (max(1, int(image.width * scale + 0.5)), max(1, int(image.height * scale + 0.5))),
+        Image.Resampling.LANCZOS,
+    )
+    left = (resized.width - box_w) // 2
+    top = (resized.height - box_h) // 2
+    return resized.crop((left, top, left + box_w, top + box_h))
 
 # Dracula's LibreOffice screenshot is the shape: a dark page on the darker
 # application background, a two-color title, a right-aligned byline, a colored
@@ -936,7 +964,7 @@ def _icon(draw, x: int, y: int, kind: int, fill) -> None:
 
 
 def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = MOCKUP_SIZE,
-                  chrome: str | None = None) -> Path:
+                  chrome: str | None = None, wallpaper: Path | None = None) -> Path:
     """Writer in its default layout, the theme on the page and around it, and
     the toolbars this machine will show: stock Adwaita-dark, or themed when
     Chroma (or a chrome opt-in) paints them. See mockup_chrome()."""
@@ -954,10 +982,16 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
 
     # Menu bar
     menu_h = 27
+    # Text keeps out of the middle band (about x 604-932 of 1536) that the
+    # picker's side stripes show; pictures and icons may cross it.
     mx = x0 + 10
-    for label in ("File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help"):
+    menu = ("File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help")
+    gap = 18
+    while gap > 6 and mx + sum(draw.textlength(m, font=ui) for m in menu) + gap * (len(menu) - 1) > BAND_LEFT - 8:
+        gap -= 1
+    for label in menu:
         draw.text((mx, y0 + 5), label, font=ui, fill=st["fg"])
-        mx += draw.textlength(label, font=ui) + 18
+        mx += draw.textlength(label, font=ui) + gap
 
     # Standard toolbar: icon row with a few dropdown arrows and separators
     ty = y0 + menu_h
@@ -974,7 +1008,7 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
     # Formatting toolbar: style, font and size boxes, then B I U S, colors, alignment
     ty2 = ty + 38
     bx = x0 + 6
-    for label, wid in (("Default Paragraph Styl", 200), (None, 54), ("Liberation Serif", 210), ("12 pt", 92)):
+    for label, wid in (("Default Paragraph Styl", 200), ("Liberation Serif", 210), ("12 pt", 92)):
         if label is None:
             _icon(draw, bx + 4, ty2 + 9, 0, st["fg"])
             _icon(draw, bx + 30, ty2 + 9, 5, st["fg"])
@@ -1026,53 +1060,79 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
             _icon(draw, tabs[0] + 19, cy + 2, i + 2, st["fg"])
     deck = (tabs[0], body_top, tabs[2], body_bottom)
 
-    # Document area: application background (theme), ruler, page
+    # Document area: application background (theme), ruler, page. The page
+    # is zoomed to the window width and laid out like a magazine page: text in
+    # a left and a right column, the theme's own wallpaper as a picture
+    # between them, where the picker's stripes land.
     doc = (x0 + 1, body_top, deck[0] - 1, body_bottom)
     draw.rectangle(doc, fill=rgb("darker_background"))  # AppBackground
     ruler_h = 22
     area = (doc[0], doc[1] + ruler_h, doc[2], doc[3])
-    page_w = min(760, area[2] - area[0] - 80)
-    px0 = (area[0] + area[2]) // 2 - page_w // 2
-    px1 = px0 + page_w
-    py0 = area[1] + 18
-    # Ruler: stock bar over the page width, tick marks, indent marker
+    px0, px1 = area[0] + 20, area[2] - 20
+    py0 = area[1] + 14
     draw.rectangle((px0, doc[1] + 4, px1, doc[1] + ruler_h - 4), fill=st["bar"], outline=st["dim"])
     for i, t in enumerate(range(px0 + 8, px1 - 6, 12)):
         top = doc[1] + (8 if i % 8 == 0 else 11)
         draw.line((t, top, t, doc[1] + ruler_h - 7), fill=st["tick"] if i % 8 == 0 else st["dim"])
-    draw.polygon([(px0 + 70, doc[1] + 5), (px0 + 80, doc[1] + 5), (px0 + 75, doc[1] + 11)], fill=st["fg"])
+    draw.polygon([(px0 + 60, doc[1] + 5), (px0 + 70, doc[1] + 5), (px0 + 65, doc[1] + 11)], fill=st["fg"])
     edge = hex_to_rgb(mix(palette["background"], palette["foreground"], 0.6))
     draw.rectangle((px0, py0, px1, area[3] + 1), fill=rgb("background"), outline=edge)
 
-    margin = 70
-    tx0, tx1 = px0 + margin, px1 - margin
-    ty = py0 + 66
-    title_a, title_b = "Omarchy", palette["name"]
+    col1 = (px0 + 60, BAND_LEFT - 14)
+    pic = (BAND_LEFT + 6, BAND_RIGHT - 6)
+    col2 = (BAND_RIGHT + 14, px1 - 60)
+    top_y = py0 + 44
+    bottom_y = area[3] - 24
+
+    # The picture: the theme's first wallpaper, cropped to the column.
+    pic_box = (pic[0], top_y + 8, pic[1], bottom_y)
+    picture = None
+    if wallpaper is not None:
+        try:
+            with Image.open(wallpaper) as source:
+                source.draft("RGB", ((pic_box[2] - pic_box[0]) * 2, (pic_box[3] - pic_box[1]) * 2))
+                picture = _cover(source, pic_box[2] - pic_box[0], pic_box[3] - pic_box[1])
+        except (OSError, ValueError):
+            picture = None
+    if picture is None:
+        draw.rectangle(pic_box, fill=rgb("accent"))
+    else:
+        img.paste(picture, (pic_box[0], pic_box[1]))
+    draw.rectangle(pic_box, outline=edge)
+
+    # Left column: title on two lines, byline, first entry.
+    tx0, tx1 = col1
+    ty = top_y
     f_title = try_font(38, serif=True, bold=True)
-    draw.text((tx0, ty), title_a + " ", font=f_title, fill=rgb("green"))
-    off = draw.textlength(title_a + " ", font=f_title)
-    draw.text((tx0 + off, ty), title_b, font=f_title, fill=rgb("magenta"))
-    cur_x = tx0 + off + draw.textlength(title_b, font=f_title) + 3
-    draw.line((cur_x, ty + 4, cur_x, ty + 46), fill=rgb("foreground"), width=2)
-    ty += 56
-    f_by = try_font(26, serif=True, bold=True)
-    byline = "by Bram Stoker, 1897"
-    draw.text((tx1 - draw.textlength(byline, font=f_by), ty), byline, font=f_by, fill=rgb("cyan"))
-    ty += 56
+    draw.text((tx0, ty), "Omarchy", font=f_title, fill=rgb("green"))
+    ty += 50
+    name_lines = [t for t, _ in _wrap(draw, palette["name"], f_title, tx1 - tx0)] or [palette["name"]]
+    for k, line in enumerate(name_lines[:2]):
+        draw.text((tx0, ty), line, font=f_title, fill=rgb("magenta"))
+        if k == min(len(name_lines), 2) - 1:
+            cur_x = tx0 + draw.textlength(line, font=f_title) + 3
+            draw.line((cur_x, ty + 4, cur_x, ty + 46), fill=rgb("foreground"), width=2)
+        ty += 50
+    f_by = try_font(24, serif=True, bold=True)
+    draw.text((tx0, ty + 4), "by Bram Stoker, 1897", font=f_by, fill=rgb("cyan"))
+    ty += 58
 
     f_body = try_font(20, serif=True)
     f_lead = try_font(20, serif=True, bold=True)
     lead = "8 May. "
-    lines = _wrap(draw, "- " + BODY, f_body, tx1 - tx0, int(draw.textlength(lead, font=f_lead)))
     draw.text((tx0, ty), lead, font=f_lead, fill=rgb("magenta"))
-    for text, indent in lines:
+    for text, indent in _wrap(draw, "- " + BODY, f_body, tx1 - tx0, int(draw.textlength(lead, font=f_lead))):
+        if ty > bottom_y - 27:
+            break
         draw.text((tx0 + indent, ty), text, font=f_body, fill=rgb("foreground"))
         ty += 27
-    ty += 14
-    lines2 = _wrap(draw, BODY2, f_body, tx1 - tx0)
-    for i, (text, _) in enumerate(lines2):
+
+    # Right column: the next entry, the famous line, the source link.
+    tx0, tx1 = col2
+    ty = top_y + 6
+    for i, (text, _) in enumerate(_wrap(draw, BODY2, f_body, tx1 - tx0)):
         draw.text((tx0, ty), text, font=f_body, fill=rgb("foreground"))
-        if i == 0:
+        if "slept" in text:
             # AutoSpellcheck squiggle under one word (Spell = red)
             word = "slept"
             wx = tx0 + draw.textlength(text[: text.find(word)], font=f_body)
@@ -1080,10 +1140,11 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
             pts = [(wx + k * 3, ty + 25 + (2 if k % 2 else 0)) for k in range(int(ww // 3) + 1)]
             draw.line(pts, fill=rgb("red"), width=1)
         ty += 27
+    ty += 16
+    for text, _ in _wrap(draw, "The castle is a veritable prison, and I am a prisoner!", f_body, tx1 - tx0):
+        draw.text((tx0, ty), text, font=f_body, fill=rgb("red"))
+        ty += 27
     ty += 14
-    link = "The castle is a veritable prison, and I am a prisoner!"
-    draw.text((tx0, ty), link, font=f_body, fill=rgb("red"))
-    ty += 34
     href = "gutenberg.org/ebooks/345"
     draw.text((tx0, ty), href, font=f_body, fill=rgb("accent"))
     lw = draw.textlength(href, font=f_body)
@@ -1093,7 +1154,11 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
     draw.rectangle((x0 + 1, body_bottom, x1 - 1, y1 - 1), fill=st["bar"])
     sx = x0 + 34
     _icon(draw, x0 + 8, body_bottom + 4, 0, st["fg"])
-    for label, gap in (("Page 1 of 1", 130), ("182 words, 1,004 characters", 260), ("Default Page Style", 210), ("English (USA)", 0)):
+    for label, gap in (("Page 1 of 1", 130), ("182 words, 1,004 characters", 0)):
+        draw.text((sx, body_bottom + 4), label, font=ui_sm, fill=st["fg"])
+        sx += gap
+    sx = BAND_RIGHT + 14
+    for label, gap in (("Default Page Style", 170), ("English (USA)", 0)):
         draw.text((sx, body_bottom + 4), label, font=ui_sm, fill=st["fg"])
         sx += gap
     zoom = "100%"
@@ -1110,7 +1175,11 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
 def _preview_fingerprint(slug: str) -> str:
     directory = theme_dir(slug)
     colors = (directory / "colors.toml") if directory else None
-    return f"layout:{MOCKUP_LAYOUT_VERSION}|chrome:{mockup_chrome()}|colors:{_input_token(colors)}"
+    wall = _first_wallpaper(slug)
+    return (
+        f"layout:{MOCKUP_LAYOUT_VERSION}|chrome:{mockup_chrome()}|colors:{_input_token(colors)}"
+        f"|wall:{wall.name if wall else ''}:{_input_token(wall) if wall else ''}"
+    )
 
 
 def preview_path(slug: str) -> Path:
@@ -1122,7 +1191,7 @@ def generate_preview(slug: str, *, force: bool = False) -> Path:
     fp = _preview_fingerprint(slug)
     if not force and _preview_fresh(dest, fp):
         return dest
-    render_mockup(palette_from_theme(slug), dest)
+    render_mockup(palette_from_theme(slug), dest, wallpaper=_first_wallpaper(slug))
     _write_preview_meta(dest, fp)
     return dest
 
