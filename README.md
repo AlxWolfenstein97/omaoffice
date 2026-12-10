@@ -1,18 +1,43 @@
 # OmaOffice
 
 **Omarchy themes your desktop. OmaOffice carries the same palette into
-LibreOffice: the page you write on, its text, links and marks, and the
+LibreOffice's page: the paper you write on, its text, links and marks, and the
 background around it. It is a Catppuccin-shaped extender: Catppuccin's
 official LibreOffice port decides where every color goes, and your Omarchy
-theme fills them in. The toolbars stay with your GTK theme.**
+theme fills them in. Pair it with [Chroma](https://github.com/AlxWolfenstein97/chroma)
+and the toolbars follow too.**
 
-![OmaOffice on Hackerman: a live LibreOffice Writer window, OmaOffice alone on stock Omarchy](preview.png)
+![OmaOffice on Hackerman, live: with Chroma top left, OmaOffice alone bottom right](preview.png)
 
 Stock Omarchy leaves LibreOffice on its defaults, with a white page in every
-theme. OmaOffice closes that gap
-with a picker of mock Writer windows, one per installed theme, and an apply
-step that writes what LibreOffice understands. Pick once, or let
-`omarchy theme set` keep LibreOffice in step after that.
+theme. OmaOffice closes that gap with a picker of mock Writer windows, one per
+installed theme, and an apply step that writes what LibreOffice understands.
+Pick once, or let `omarchy theme set` keep LibreOffice in step after that.
+
+## Two surfaces, two plugins
+
+LibreOffice is two things to theme. The **page** (paper, text, links,
+spelling marks, Calc grid, code colors) is LibreOffice's own color scheme.
+The **toolbars, menus and dialogs** are drawn by the GTK toolkit, like any GTK
+app. Catppuccin's port draws the same line: it ships page colors only and
+leaves the toolbars to your GTK theme.
+
+So OmaOffice does the page, and the toolbars are whatever paints GTK on your
+machine. With [Chroma](https://github.com/AlxWolfenstein97/chroma) that is
+your theme, light themes included. Without it, the Adwaita-dark grey Omarchy
+ships for LibreOffice, light themes included. Either works; together is the
+intended look. Each image here splits on the diagonal, Catppuccin-style: with
+Chroma top left, OmaOffice alone bottom right.
+
+![OmaOffice on Catppuccin Latte, live: with Chroma top left, OmaOffice alone bottom right](preview-latte.png)
+
+The picker draws the path you actually have: themed toolbars when Chroma's
+theme hook is installed (or a `chrome` opt-in below is on), stock grey
+otherwise. Install or remove Chroma and the tiles redraw.
+
+| Live Writer on Hackerman, default layout | Picker mockups for Hackerman, drawn from `colors.toml` |
+|---|---|
+| ![Live LibreOffice Writer on Hackerman, both paths](preview.png) | ![Appearance → Extenders → LibreOffice mockups for Hackerman, both paths](mockup.png) |
 
 ## Catppuccin-shaped
 
@@ -21,28 +46,22 @@ port, that port decides which palette color goes where. OmaOffice uses the
 port's color layout and fills it from your theme's `colors.toml`, so it works
 with every installed theme: stock, your own, and third-party.
 
+Catppuccin's port is two files per flavor: an `.xcu` color scheme for the page
+and an `.soc` palette for the color pickers. OmaOffice writes the same two.
+
 | Part | Where its colors come from |
 |------|----------------------------|
-| Page, text, links, spelling, field shading, Calc grid, Basic and SQL syntax | [catppuccin/libreoffice](https://github.com/catppuccin/libreoffice), role for role. `tests/catppuccin_parity.py` feeds Catppuccin's own Mocha and Latte palettes in and compares all 92 values with the files Catppuccin ships. |
-| Menus, toolbars, sidebar, dialogs, buttons | Left to your desktop. LibreOffice stays on the GTK backend Omarchy ships, so the GTK theme draws its chrome: [Chroma](https://github.com/AlxWolfenstein97/chroma) when installed (theme colors, theme red on "Don't Save"), stock Adwaita otherwise. OmaOffice never swaps the backend unless you ask. |
-| Color picker palette | An "omarchy" palette with the theme's colors, the way the Catppuccin and Dracula ports ship one. |
-| Picker mockups | Writer the way a new user sees it with OmaOffice alone: stock Omarchy toolbars, the theme on the page. The page text is laid out like Dracula's LibreOffice screenshot: two-color title, byline, colored lead-in, spelling mark, red closing line, link. Illustrations, not captures. |
+| Page, text, links, spelling, field shading, Calc grid, Basic and SQL syntax | Catppuccin's `.xcu`, role for role. |
+| Color picker palette | Catppuccin's `.soc`: the same 11 swatches by name and order (their names come from Dracula's palette), saved as the "omarchy" palette. |
+| Menus, toolbars, sidebar, dialogs, buttons | Your GTK theme, as in Catppuccin's port. OmaOffice never swaps LibreOffice's backend unless you ask. |
+| Picker mockups | Writer's default layout with the page text laid out like Dracula's LibreOffice screenshot: two-color title, byline, colored lead-in, spelling mark, red closing line, link. Illustrations, not captures. |
 
-Where Catppuccin's layout no longer matches LibreOffice, OmaOffice adapts it
-and the test lists why. Two roles use Catppuccin's mauve, and Omarchy has a
-single magenta slot. Two others are gone from LibreOffice 26.8.
-
-## Mockups: the plain path
-
-The picker shows what OmaOffice does on its own. The toolbars stay the
-Adwaita-dark grey Omarchy ships for LibreOffice, light themes included, and
-the page and the area around it wear the theme. With
-[Chroma](https://github.com/AlxWolfenstein97/chroma) installed the toolbars
-follow the theme too; the mockups don't assume it.
-
-| Live Writer on Hackerman (OmaOffice only, default layout) | Picker mockup, drawn from `colors.toml` |
-|---|---|
-| ![Live LibreOffice Writer on Hackerman](preview.png) | ![Appearance → Extenders → LibreOffice mockup for Hackerman](mockup.png) |
+`tests/catppuccin_parity.py` feeds Catppuccin's own Mocha and Latte palettes
+in and compares 108 colors with the `.xcu` and `.soc` files Catppuccin ships.
+Where Omarchy has no slot for a Catppuccin color, the nearest slot stands in
+and the test lists it: mauve and pink share Omarchy's one magenta slot,
+rosewater uses the foreground, sky uses cyan. Two scheme roles are gone from
+LibreOffice 26.8.
 
 ## What you get
 

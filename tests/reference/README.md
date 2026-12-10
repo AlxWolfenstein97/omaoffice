@@ -1,6 +1,6 @@
 Reference files from catppuccin/libreoffice (MIT, see LICENSE-catppuccin),
 commit ffcbb74 (2025-12-02):
-themes/mocha/blue/catppuccin-mocha-blue.xcu and themes/latte/blue/catppuccin-latte-blue.xcu.
+themes/{mocha,latte}/blue/catppuccin-{mocha,latte}-blue.{xcu,soc}.
 
 The themes/mocha and themes/latte colors.toml files are Catppuccin's own Mocha and Latte palettes written in
 Omarchy's colors.toml slots (base → background, mantle → dark_background,

@@ -682,26 +682,27 @@ def restore_profile(profile: Path) -> bool:
 # --------------------------------------------------------------------------- .soc palette
 
 
+# Catppuccin's .soc palette, name for name and in its order (their names come
+# from Dracula's palette). Three of their colors have no Omarchy slot and take
+# the nearest one: rosewater -> foreground, sky -> cyan, mauve -> magenta.
 SOC_ROLES = (
     ("Background", "background"),
-    ("Surface", "lighter_background"),
-    ("Selection", "selection"),
-    ("Muted", "muted"),
+    ("Current Line", "accent"),
+    ("Comment", "lighter_background"),
     ("Foreground", "foreground"),
-    ("Accent", "accent"),
+    ("Green", "green"),
+    ("Cyan", "cyan"),
+    ("Purple", "magenta"),
+    ("Pink", "magenta"),
     ("Red", "red"),
     ("Orange", "orange"),
     ("Yellow", "yellow"),
-    ("Green", "green"),
-    ("Cyan", "cyan"),
-    ("Blue", "blue"),
-    ("Magenta", "magenta"),
 )
 
 
 def render_soc(palette: dict[str, Any]) -> str:
     rows = "\n".join(
-        f'  <draw:color draw:name="Omarchy {name}" draw:color="{palette[key]}"/>'
+        f'  <draw:color draw:name="{name}" draw:color="{palette[key]}"/>'
         for name, key in SOC_ROLES
     )
     return f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -832,7 +833,7 @@ def try_font(size: int, serif: bool = False, bold: bool = False):
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 SAFE_Y = 40
-MOCKUP_LAYOUT_VERSION = "2"
+MOCKUP_LAYOUT_VERSION = "3"
 
 # Dracula's LibreOffice screenshot is the shape: a dark page on the darker
 # application background, a two-color title, a right-aligned byline, a colored
@@ -889,6 +890,36 @@ STOCK = {
 }
 
 
+def mockup_chrome() -> str:
+    """Which toolbars the picker should draw: the ones this machine will show.
+
+    "themed" when something paints LibreOffice's chrome from the theme
+    (Chroma's theme-set hook for GTK, or the qt / libreoffice opt-ins),
+    "stock" for the Adwaita-dark Omarchy ships."""
+    if chrome_mode() != "gtk":
+        return "themed"
+    if (home() / ".config/omarchy/hooks/theme-set.d/chroma").is_file():
+        return "themed"
+    return "stock"
+
+
+def chrome_colors(palette: dict[str, Any], kind: str) -> dict[str, tuple[int, int, int]]:
+    if kind == "stock":
+        return {k: hex_to_rgb(v) for k, v in STOCK.items()}
+    bar, fg = palette["window_bg"], palette["foreground"]
+    themed = {
+        "bar": bar,
+        "fg": fg,
+        "field": mix(bar, fg, 0.08),
+        "field_edge": palette["border"],
+        "dim": mix(bar, fg, 0.3),
+        "tick": mix(bar, fg, 0.45),
+        "font_red": STOCK["font_red"],
+        "mark_yellow": STOCK["mark_yellow"],
+    }
+    return {k: hex_to_rgb(v) for k, v in themed.items()}
+
+
 def _icon(draw, x: int, y: int, kind: int, fill) -> None:
     """A small outline glyph standing in for a toolbar icon."""
     k = kind % 6
@@ -908,12 +939,14 @@ def _icon(draw, x: int, y: int, kind: int, fill) -> None:
         draw.rounded_rectangle((x + 1, y + 3, x + 17, y + 15), radius=3, outline=fill, width=2)
 
 
-def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = MOCKUP_SIZE) -> Path:
-    """Writer as a new user sees it with OmaOffice and nothing else: stock
-    Omarchy chrome (Adwaita-dark), the theme on the page and around it."""
+def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = MOCKUP_SIZE,
+                  chrome: str | None = None) -> Path:
+    """Writer in its default layout, the theme on the page and around it, and
+    the toolbars this machine will show: stock Adwaita-dark, or themed when
+    Chroma (or a chrome opt-in) paints them. See mockup_chrome()."""
     w, h = size
     rgb = lambda key: hex_to_rgb(palette[key])  # noqa: E731
-    st = {k: hex_to_rgb(v) for k, v in STOCK.items()}
+    st = chrome_colors(palette, chrome or mockup_chrome())
     img = Image.new("RGB", size, rgb("darker_background"))
     draw = ImageDraw.Draw(img)
     ui = try_font(15)
@@ -1081,7 +1114,7 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
 def _preview_fingerprint(slug: str) -> str:
     directory = theme_dir(slug)
     colors = (directory / "colors.toml") if directory else None
-    return f"layout:{MOCKUP_LAYOUT_VERSION}|colors:{_input_token(colors)}"
+    return f"layout:{MOCKUP_LAYOUT_VERSION}|chrome:{mockup_chrome()}|colors:{_input_token(colors)}"
 
 
 def preview_path(slug: str) -> Path:
