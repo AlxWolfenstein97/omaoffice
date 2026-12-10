@@ -219,11 +219,13 @@ if not menu.is_file():
 plugins = Path.home() / ".config/omarchy/plugins"
 pairs = [
     ("omacursor", "io.github.alxwolfenstein97.omacursor"),
-    ("omaoffice", "io.github.alxwolfenstein97.omaoffice"),
+    ("omaobs", "io.github.alxwolfenstein97.omaobs"),
     ("omaboot", "io.github.alxwolfenstein97.omaboot"),
     ("omavt", "io.github.alxwolfenstein97.omavt"),
     ("omahud", "io.github.alxwolfenstein97.omahud"),
     ("omaoffice", "io.github.alxwolfenstein97.omaoffice"),
+    # Retired; an old row may outlive a deleted OmaTTY folder.
+    ("omatty", "io.github.alxwolfenstein97.omatty"),
 ]
 text = menu.read_text(encoding="utf-8")
 orig = text
