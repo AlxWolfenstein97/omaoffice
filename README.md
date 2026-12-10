@@ -130,7 +130,7 @@ longer story of the family.
   LibreOffice) in a generated `~/.config/hypr/omaoffice-envs.lua` and in
   `environment.d`, the same way OmaCursor sets its pointer.
 - **The Appearance menu entry**, between `// omaoffice:start` markers. Install
-  keeps the Extenders in one order (`Cursor`, `OBS`, `Boot`, `VT`, `HUD`,
+  keeps the Extenders in one order (`Cursor`, `OBS`, `Boot`, `TTYColors`, `MangoHud`,
   `LibreOffice`) under a shared lock, and removes leftover rows of siblings
   whose folder was deleted without their uninstaller.
 - **A theme-set hook** at `~/.config/omarchy/hooks/theme-set.d/omaoffice`,
