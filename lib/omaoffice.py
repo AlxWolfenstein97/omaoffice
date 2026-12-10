@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""OmaOffice — Omarchy palettes → a LibreOffice color scheme + Appearance-carousel mockups.
+"""OmaOffice — a Catppuccin-shaped LibreOffice extender for Omarchy.
 
-Writes one "Omarchy" application color scheme into the LibreOffice user profile
-(registrymodifications.xcu), the way the Catppuccin and Dracula LibreOffice
-ports do, and turns on LibreOffice's own UI theming so the window chrome
-(menus, toolbars, sidebar, dialogs) follows the palette too. A matching .soc
-palette lands in user/config so the theme colors show up in color pickers.
-
-Document roles follow Catppuccin's LibreOffice port slot for slot (tested in
-tests/catppuccin_parity.py). The UI roles have no upstream port; they follow
-Chroma's GTK mapping so LibreOffice matches the rest of the desktop.
-Mockups are illustrative Writer chrome — not live captures.
+Writes one "Omarchy" color scheme into the LibreOffice profile
+(registrymodifications.xcu) with Catppuccin's LibreOffice port's color layout,
+filled from the theme's colors.toml (tests/catppuccin_parity.py compares it
+with the files Catppuccin ships). The window chrome is left to Omarchy: by
+default LibreOffice runs on its Qt backend, which Omarchy's qtengine colors.
+A matching .soc palette lands in user/config for the color pickers.
+Mockups are illustrative Writer chrome, not live captures.
 """
 
 from __future__ import annotations
