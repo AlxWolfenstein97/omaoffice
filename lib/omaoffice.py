@@ -829,7 +829,7 @@ def try_font(size: int, serif: bool = False, bold: bool = False):
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 SAFE_Y = 40
-MOCKUP_LAYOUT_VERSION = "5"
+MOCKUP_LAYOUT_VERSION = "6"
 # The picker's side stripes show this band of a 1536-wide picture, slant
 # included; mockup text stays out of it.
 BAND_LEFT, BAND_RIGHT = 604, 932
@@ -1085,7 +1085,19 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
     bottom_y = area[3] - 24
 
     # The picture: the theme's first wallpaper, cropped to the column.
-    pic_box = (pic[0], top_y + 8, pic[1], bottom_y)
+    # Under the picture, a small table filled with the color-picker palette
+    # OmaOffice writes (omarchy.soc), so the stripes show the theme's colors.
+    table_rows = 3
+    cell_h = 56
+    table_top = bottom_y - table_rows * cell_h
+    pic_box = (pic[0], top_y + 8, pic[1], table_top - 18)
+    swatch_keys = ("red", "orange", "yellow", "green", "cyan", "accent", "magenta", "foreground", "lighter_background")
+    cell_w = (pic[1] - pic[0]) / 3
+    for k, key in enumerate(swatch_keys):
+        cx0 = int(pic[0] + (k % 3) * cell_w)
+        cy0 = table_top + (k // 3) * cell_h
+        cx1 = int(pic[0] + (k % 3 + 1) * cell_w)
+        draw.rectangle((cx0, cy0, cx1, cy0 + cell_h), fill=rgb(key), outline=edge, width=1)
     picture = None
     if wallpaper is not None:
         try:

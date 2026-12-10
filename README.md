@@ -54,7 +54,7 @@ and an `.soc` palette for the color pickers. OmaOffice writes the same two.
 | Page, text, links, spelling, field shading, Calc grid, Basic and SQL syntax | Catppuccin's `.xcu`, role for role. |
 | Color picker palette | Catppuccin's `.soc`: the same 11 swatches by name and order (their names come from Dracula's palette), saved as the "omarchy" palette. |
 | Menus, toolbars, sidebar, dialogs, buttons | Your GTK theme, as in Catppuccin's port. OmaOffice never swaps LibreOffice's backend unless you ask. |
-| Picker mockups | Writer with the page zoomed to the window and laid out like a magazine page: two-color title, byline, colored lead-in, spelling mark, red closing line and link in two text columns (the text as in Dracula's LibreOffice screenshot), with the theme's first wallpaper as a picture between them, where the picker's side stripes land. Illustrations, not captures. |
+| Picker mockups | Writer with the page zoomed to the window and laid out like a magazine page: two-color title, byline, colored lead-in, spelling mark, red closing line and link in two text columns (the text as in Dracula's LibreOffice screenshot), with the theme's first wallpaper as a picture between them and a small table filled with the color-picker palette under it, where the picker's side stripes land. Illustrations, not captures. |
 
 `tests/catppuccin_parity.py` feeds Catppuccin's own Mocha and Latte palettes
 in and compares 108 colors with the `.xcu` and `.soc` files Catppuccin ships.
