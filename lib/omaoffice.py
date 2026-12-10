@@ -1364,8 +1364,9 @@ def install_menu_entry() -> None:
     content = remove_marked(content, MENU_START, MENU_END)
     entry = {
         "icon": "\U000f0219",
-        "label": "LibreOffice",
-        "description": "Preview Omarchy palettes on a mock Writer window and apply them to LibreOffice",
+        "label": "Office",
+        "aliases": ["office", "libreoffice", "writer", "calc", "documents"],
+        "description": "Give LibreOffice's pages the colors of any Omarchy theme",
         "action": menu_action(),
     }
     brace = content.find("{")
@@ -1415,8 +1416,8 @@ def build_parser() -> argparse.ArgumentParser:
     chrome.set_defaults(func=cmd_chrome)
     sub.add_parser("apply-when-closed", help=argparse.SUPPRESS).set_defaults(func=cmd_apply_when_closed)
     sub.add_parser("switcher", help="Open the mockup picker and print the selected slug").set_defaults(func=cmd_switcher)
-    sub.add_parser("install-menu", help="Add Appearance > Extenders > LibreOffice").set_defaults(func=cmd_install_menu)
-    sub.add_parser("uninstall-menu", help="Remove the Appearance > Extenders > LibreOffice entry").set_defaults(func=cmd_uninstall_menu)
+    sub.add_parser("install-menu", help="Add Appearance > Extenders > Office").set_defaults(func=cmd_install_menu)
+    sub.add_parser("uninstall-menu", help="Remove the Appearance > Extenders > Office entry").set_defaults(func=cmd_uninstall_menu)
     return parser
 
 

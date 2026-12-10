@@ -24,7 +24,7 @@ omarchy plugin add https://github.com/AlxWolfenstein97/omaoffice.git --enable
 ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice/install.sh
 ```
 
-The second line asks before it adds a LibreOffice entry to your Appearance
+The second line asks before it adds an Office entry to your Appearance
 menu and keeps LibreOffice in step with theme switches. If Pillow
 (`python-pillow`, which draws the picker's pictures) isn't installed yet, it
 offers to install that too. Add `--yes` to answer yes to everything.
@@ -34,7 +34,7 @@ offers to install that too. Add `--yes` to answer yes to everything.
 - **Switch themes as usual,** then open LibreOffice. LibreOffice only reads
   its colors when it starts, so if it was open, the new theme lands as soon as
   you close the last LibreOffice window.
-- **Pick a look by hand** in **Appearance > Extenders > LibreOffice**. It's
+- **Pick a look by hand** in **Appearance > Extenders > Office**. It's
   the same image picker as Theme and Background, with one picture per
   installed theme.
 - **Mix themes.** Pick a different theme there than your desktop's, and
@@ -129,8 +129,8 @@ longer story of the family.
   LibreOffice) in a generated `~/.config/hypr/omaoffice-envs.lua` and in
   `environment.d`, the same way OmaCursor sets its pointer.
 - **The Appearance menu entry**, between `// omaoffice:start` markers. Install
-  keeps the Extenders in one order (`Cursor`, `OBS`, `Boot`, `TTYColors`, `MangoHud`,
-  `LibreOffice`) under a shared lock, and removes leftover rows of siblings
+  keeps the Extenders in one order (`Boot Menu`, `Console`, `OBS Studio`, `Office`, `Game Overlay`,
+  `Pointer`; [Chroma's README](https://github.com/AlxWolfenstein97/chroma#the-extenders-menu) says why) under a shared lock, and removes leftover rows of siblings
   whose folder was deleted without their uninstaller.
 - **A theme-set hook** at `~/.config/omarchy/hooks/theme-set.d/omaoffice`,
   which runs `omaoffice sync` after every theme change. It's marked
