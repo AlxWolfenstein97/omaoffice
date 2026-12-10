@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.alxwolfenstein97.omaoffice",
   "name": "OmaOffice",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "AlxWolfenstein97",
   "license": "MIT",
-  "description": "Appearance → Extenders → LibreOffice: LibreOffice window and document colors from colors.toml.",
+  "description": "Appearance → Extenders → LibreOffice: document colors from colors.toml; the toolbars match through Chroma or a built-in opt-in.",
   "homepage": "https://github.com/AlxWolfenstein97/omaoffice",
   "repository": "https://github.com/AlxWolfenstein97/omaoffice",
   "kinds": [
