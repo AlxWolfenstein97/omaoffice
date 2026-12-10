@@ -133,8 +133,10 @@ longer story of the family.
   `LibreOffice`) under a shared lock, and removes leftover rows of siblings
   whose folder was deleted without their uninstaller.
 - **A theme-set hook** at `~/.config/omarchy/hooks/theme-set.d/omaoffice`,
-  which runs `omaoffice sync` after every theme change. Install writes it and
-  uninstall deletes it by that name.
+  which runs `omaoffice sync` after every theme change. It's marked
+  `# omaoffice:managed-hook v1`. A same-named hook from someone else is backed up
+  to `omaoffice.pre-omaoffice.<timestamp>` before it's replaced, and left alone on
+  uninstall.
 - **Picker pictures** in `~/.cache/omarchy/omaoffice/previews/`.
 
 ### Colors

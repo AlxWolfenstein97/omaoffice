@@ -164,5 +164,12 @@ if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin validate "$here" >/dev/null 2>&1 && pass "omarchy plugin validate" || bad "omarchy plugin validate"
 fi
 
+# Hook ownership: a foreign file named `omaoffice` must never be replaced or removed
+# as if it were ours.
+[[ $(grep -c 'omaoffice:managed-hook' "$here/omarchy/theme-set-hook") -eq 1 ]] \
+  && pass "hook ownership marker" || bad "hook ownership marker missing"
+grep -q 'hook_is_ours' "$here/install.sh" "$here/uninstall.sh" \
+  && pass "hook ownership checks wired" || bad "hook ownership checks missing"
+
 if (( fail )); then echo "omaoffice check: FAILED"; exit 1; fi
 echo "omaoffice check: all good"
