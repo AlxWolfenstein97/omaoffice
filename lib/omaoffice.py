@@ -103,13 +103,18 @@ XCU_TAIL = "</oor:items>\n"
 SCHEME_PATH = "/org.openoffice.Office.UI/ColorScheme/ColorSchemes"
 CURRENT_PATH = "/org.openoffice.Office.UI/ColorScheme"
 APPEARANCE_PATH = "/org.openoffice.Office.Common/Appearance"
+MISC_PATH = "/org.openoffice.Office.Common/Misc"
 # Single-prop items OmaOffice owns: (item path, prop name).
 OWNED_PROPS = (
     (CURRENT_PATH, "CurrentColorScheme"),
     (APPEARANCE_PATH, "LibreOfficeTheme"),
     (APPEARANCE_PATH, "ApplicationAppearance"),
     (APPEARANCE_PATH, "UseOnlyWhiteDocBackground"),
+    (MISC_PATH, "NotebookbarColorTransparency"),
 )
+# Ink LibreOffice's GTK theme hardcodes on checked radios and checkboxes
+# (vcl/unx/gtk3/custom-theme.cxx: rgba(17, 17, 27, 0.87)).
+LO_CHECK_INK = "#11111b"
 
 
 def home() -> Path:
@@ -276,6 +281,19 @@ def palette_from_theme(slug: str) -> dict[str, Any]:
     if contrast_ratio(menubar_hl, headerbar_bg) < 1.25:
         menubar_hl = mix(accent, headerbar_bg, 0.55)
 
+    # Non-text contrast (WCAG 1.4.11, 3:1). LibreOffice's GTK theme draws
+    # check/radio outlines in SeparatorColor and fills checked ones with
+    # ActiveColor under a hardcoded near-black mark, so both must hold up.
+    outline = next(
+        (c for c in (t["muted"], t["dark_foreground"], foreground) if contrast_ratio(c, window_bg) >= 3),
+        foreground,
+    )
+    active = accent
+    for step in range(11):
+        if contrast_ratio(active, LO_CHECK_INK) >= 3:
+            break
+        active = mix(accent, "#ffffff", step / 10)
+
     return {
         "slug": slugify(slug),
         "name": pretty_name(slug),
@@ -286,6 +304,8 @@ def palette_from_theme(slug: str) -> dict[str, Any]:
         "surface_bg": surface_bg,
         "headerbar_bg": headerbar_bg,
         "border": border,
+        "outline": outline,
+        "active": active,
         "on_accent": on_color(accent, ink),
         "on_selection": on_color(t["selection"], ink),
         "menubar_hl": menubar_hl,
@@ -361,9 +381,9 @@ UI_ROLES: tuple[tuple[str, str], ...] = (
     ("DisabledColor", "muted"),
     ("DisabledTextColor", "dark_foreground"),
     ("ShadowColor", "darker_background"),
-    ("SeparatorColor", "border"),
+    ("SeparatorColor", "outline"),
     ("FaceColor", "window_bg"),
-    ("ActiveColor", "headerbar_bg"),
+    ("ActiveColor", "active"),
     ("ActiveTextColor", "foreground"),
     ("ActiveBorderColor", "border"),
     ("FieldColor", "view_bg"),
@@ -429,6 +449,9 @@ def owned_items(palette: dict[str, Any]) -> list[str]:
         # Default true keeps the page white whatever the scheme says; the
         # references paint the page, so let DocColor through.
         prop_item(APPEARANCE_PATH, "UseOnlyWhiteDocBackground", "false"),
+        # The Tabbed UI merges a fixed per-app color (Writer blue #1a85d1,
+        # Calc green, ...) into its background; 255 keeps the theme's own.
+        prop_item(MISC_PATH, "NotebookbarColorTransparency", "255"),
     ]
 
 
