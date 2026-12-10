@@ -1116,15 +1116,28 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 
 def cmd_set(args: argparse.Namespace) -> int:
-    return set_theme(args.theme, quiet=args.quiet)
+    rc = set_theme(args.theme, quiet=args.quiet)
+    if rc == 0:
+        pinned = omakit.record_pick(paths()["state"], omakit.slugify(args.theme), current_omarchy_slug())
+        if not args.quiet:
+            note(f"pinned to {args.theme}; `omaoffice follow` follows the desktop again"
+                 if pinned else "following the desktop theme")
+    return rc
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
-    slug = current_omarchy_slug()
+    slug = omakit.sync_slug(paths()["state"], current_omarchy_slug(), lambda s: theme_dir(s) is not None)
     if not slug:
         note("no current Omarchy theme")
         return 1
     return set_theme(slug, quiet=args.quiet)
+
+
+def cmd_follow(args: argparse.Namespace) -> int:
+    omakit.clear_pin(paths()["state"])
+    if not args.quiet:
+        note("following the desktop theme")
+    return cmd_sync(args)
 
 
 def cmd_restore(_: argparse.Namespace) -> int:
@@ -1137,6 +1150,7 @@ def cmd_restore(_: argparse.Namespace) -> int:
             note(f"restored {profile / 'registrymodifications.xcu'}")
     (paths()["state"] / "current").unlink(missing_ok=True)
     (paths()["state"] / "pending").unlink(missing_ok=True)
+    omakit.clear_pin(paths()["state"])
     return 0
 
 
@@ -1218,7 +1232,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="omaoffice", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="List Omarchy theme slugs with colors.toml").set_defaults(func=cmd_list)
-    sub.add_parser("current", help="Print the last applied OmaOffice theme slug").set_defaults(func=cmd_current)
+    sub.add_parser("current", help="Print the applied OmaOffice theme slug").set_defaults(func=cmd_current)
     preview = sub.add_parser("preview", help="Render mockup PNG(s)")
     preview.add_argument("theme", nargs="?", help="Theme slug; omit for all")
     preview.set_defaults(func=cmd_preview)
@@ -1226,9 +1240,12 @@ def build_parser() -> argparse.ArgumentParser:
     set_cmd.add_argument("theme")
     set_cmd.add_argument("--quiet", action="store_true")
     set_cmd.set_defaults(func=cmd_set)
-    sync = sub.add_parser("sync", help="Apply the current Omarchy theme to LibreOffice")
+    sync = sub.add_parser("sync", help="Apply the pinned theme, or the desktop theme when nothing is pinned")
     sync.add_argument("--quiet", action="store_true")
     sync.set_defaults(func=cmd_sync)
+    follow = sub.add_parser("follow", help="Stop pinning a theme and follow the desktop again")
+    follow.add_argument("--quiet", action="store_true")
+    follow.set_defaults(func=cmd_follow)
     sub.add_parser("restore", help="Remove the Omarchy scheme and put back your own LibreOffice settings").set_defaults(func=cmd_restore)
     chrome = sub.add_parser("chrome", help="Show or set who draws LibreOffice's chrome: gtk (default), qt or libreoffice")
     chrome.add_argument("mode", nargs="?", choices=CHROME_MODES)

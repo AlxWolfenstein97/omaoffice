@@ -39,9 +39,9 @@ single magenta slot. Two others are gone from LibreOffice 26.8.
   image-picker flow as the other Appearance screens.
 - **Every theme** with a `colors.toml`. Stock themes built for other hardware
   are hidden, matching `omarchy theme list`.
-- **Theme mixing.** `omaoffice set tokyo-night` puts LibreOffice on any theme
-  while the desktop stays where it is. The next desktop theme switch brings it
-  back in step.
+- **Theme mixing.** Pick a different theme than the desktop's and LibreOffice
+  keeps it through desktop theme switches. Pick the desktop's own theme, or
+  run `omaoffice follow`, and it follows the desktop again.
 - **The Tabbed layout** keeps the theme. LibreOffice normally tints it with a
   fixed color per app: blue for Writer, green for Calc.
 - **Safe with LibreOffice open.** LibreOffice rewrites its settings when it
@@ -72,8 +72,9 @@ put back what you agreed to.
 
 ```sh
 omaoffice list
-omaoffice set tokyo-night     # apply any theme
-omaoffice sync                # apply the desktop's theme
+omaoffice set tokyo-night     # pin a theme (the desktop's own theme unpins)
+omaoffice follow              # stop pinning, follow the desktop
+omaoffice sync                # apply the pin, or the desktop's theme
 omaoffice preview [theme]     # render mockups
 omaoffice chrome [gtk|qt|libreoffice]
 omaoffice restore             # take it all out and put back your settings

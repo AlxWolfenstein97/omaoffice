@@ -105,6 +105,25 @@ OMAOFFICE_ASSUME_RUNNING=1 "$here/bin/omaoffice" set fixture --quiet
 OMAOFFICE_ASSUME_RUNNING=0 "$here/bin/omaoffice" apply-when-closed
 [[ ! -f $tmp/state/pending ]] && pass "queued theme applied on close" || bad "queued theme applied on close"
 
+# Theme mixing: a different theme pins; the desktop's own theme or `follow` unpins.
+mkdir -p "$tmp/themes/second"
+sed 's/^background = .*/background = "#F2EEE6"/' "$tmp/themes/fixture/colors.toml" >"$tmp/themes/second/colors.toml"
+"$here/bin/omaoffice" set second --quiet
+[[ $(cat "$tmp/state/pin" 2>/dev/null) == second ]] && pass "picking another theme pins it" || bad "picking another theme pins it"
+"$here/bin/omaoffice" sync --quiet
+[[ $("$here/bin/omaoffice" current) == second ]] && pass "desktop sync keeps the pin" || bad "desktop sync keeps the pin"
+"$here/bin/omaoffice" set fixture --quiet
+[[ ! -e $tmp/state/pin ]] && pass "picking the desktop theme unpins" || bad "picking the desktop theme unpins"
+"$here/bin/omaoffice" set second --quiet
+"$here/bin/omaoffice" follow --quiet
+[[ ! -e $tmp/state/pin && $("$here/bin/omaoffice" current) == fixture ]] && pass "follow unpins and catches up" || bad "follow unpins and catches up"
+"$here/bin/omaoffice" set second --quiet
+rm -r "$tmp/themes/second"
+"$here/bin/omaoffice" sync --quiet
+[[ ! -e $tmp/state/pin && $("$here/bin/omaoffice" current) == fixture ]] && pass "a removed pinned theme falls back to the desktop" || bad "a removed pinned theme falls back to the desktop"
+"$here/bin/omaoffice" set second --quiet 2>/dev/null || true
+[[ ! -e $tmp/state/pin ]] && pass "a failed set does not pin" || bad "a failed set does not pin"
+
 "$here/bin/omaoffice" restore 2>/dev/null
 grep -q 'oor:name="Omarchy"' "$xcu" && bad "restore removes scheme" || pass "restore removes scheme"
 [[ ! -e $tmp/.config/hypr/omaoffice-envs.lua ]] && ! grep -q omaoffice "$tmp/.config/hypr/hyprland.lua" \
