@@ -85,6 +85,9 @@ LibreOffice 26.8.
 
 ## Install
 
+LibreOffice comes with Omarchy. If you removed it, put it back first with
+`omarchy pkg add libreoffice-fresh`.
+
 ```bash
 omarchy plugin add https://github.com/AlxWolfenstein97/omaoffice.git --enable
 ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice/install.sh
