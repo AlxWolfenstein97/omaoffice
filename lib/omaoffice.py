@@ -1,0 +1,1104 @@
+#!/usr/bin/env python3
+"""OmaOffice — Omarchy palettes → a LibreOffice color scheme + Appearance-carousel mockups.
+
+Writes one "Omarchy" application color scheme into the LibreOffice user profile
+(registrymodifications.xcu), the way the Catppuccin and Dracula LibreOffice
+ports do, and turns on LibreOffice's own UI theming so the window chrome
+(menus, toolbars, sidebar, dialogs) follows the palette too. A matching .soc
+palette lands in user/config so the theme colors show up in color pickers.
+
+Document roles follow Catppuccin's LibreOffice port slot for slot (tested in
+tests/catppuccin_parity.py). The UI roles have no upstream port; they follow
+Chroma's GTK mapping so LibreOffice matches the rest of the desktop.
+Mockups are illustrative Writer chrome — not live captures.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+from xml.sax.saxutils import escape, unescape
+
+import omakit
+from omakit import (
+    atomic_write,
+    contrast_ratio,
+    ensure_extender_parent,
+    hex_to_rgb,
+    input_token as _input_token,
+    mix,
+    normalize_style_extender_menu_order,
+    omarchy_path,
+    parse_hex,
+    pretty_name,
+    preview_fresh as _preview_fresh,
+    preview_meta_path as _preview_meta_path,
+    preview_pool as _preview_pool,
+    prewarm_picker_cache as _prewarm_picker_cache,
+    remove_marked,
+    slugify,
+    write_preview_meta as _write_preview_meta,
+)
+
+
+class _PilProxy:
+    """Lazy PIL module stand-in — set/sync never need Pillow."""
+
+    __slots__ = ("_name", "_mod")
+
+    def __init__(self, name: str):
+        object.__setattr__(self, "_name", name)
+        object.__setattr__(self, "_mod", None)
+
+    def _load(self):
+        mod = object.__getattribute__(self, "_mod")
+        if mod is not None:
+            return mod
+        from PIL import Image as _Image, ImageDraw as _ImageDraw, ImageFont as _ImageFont
+
+        mapping = {"Image": _Image, "ImageDraw": _ImageDraw, "ImageFont": _ImageFont}
+        for key, value in mapping.items():
+            object.__setattr__(globals()[key], "_mod", value)
+        return object.__getattribute__(self, "_mod")
+
+    def __getattr__(self, item: str):
+        return getattr(self._load(), item)
+
+
+Image = _PilProxy("Image")
+ImageDraw = _PilProxy("ImageDraw")
+ImageFont = _PilProxy("ImageFont")
+
+PLUGIN_ID = "io.github.alxwolfenstein97.omaoffice"
+SCHEME_NAME = "Omarchy"
+PALETTE_FILE = "omarchy.soc"
+# Marker so uninstall only removes a palette file OmaOffice wrote.
+PALETTE_MARKER = f"<!-- {PLUGIN_ID} -->"
+
+# LibreOffice enums (include/vcl/themecolors.hxx): ThemeState ENABLED = 1,
+# AppearanceMode LIGHT = 1 / DARK = 2.
+THEME_ENABLED = 1
+APPEARANCE_LIGHT = 1
+APPEARANCE_DARK = 2
+
+XCU_HEAD = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<oor:items xmlns:oor="http://openoffice.org/2001/registry" '
+    'xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n'
+)
+XCU_TAIL = "</oor:items>\n"
+
+SCHEME_PATH = "/org.openoffice.Office.UI/ColorScheme/ColorSchemes"
+CURRENT_PATH = "/org.openoffice.Office.UI/ColorScheme"
+APPEARANCE_PATH = "/org.openoffice.Office.Common/Appearance"
+# Single-prop items OmaOffice owns: (item path, prop name).
+OWNED_PROPS = (
+    (CURRENT_PATH, "CurrentColorScheme"),
+    (APPEARANCE_PATH, "LibreOfficeTheme"),
+    (APPEARANCE_PATH, "ApplicationAppearance"),
+    (APPEARANCE_PATH, "UseOnlyWhiteDocBackground"),
+)
+
+
+def home() -> Path:
+    return Path(os.environ.get("OMAOFFICE_HOME", Path.home())).expanduser()
+
+
+def plugin_dir() -> Path:
+    override = os.environ.get("OMAOFFICE_PLUGIN_DIR")
+    if override:
+        return Path(override).expanduser()
+    return Path(__file__).resolve().parent.parent
+
+
+def paths() -> dict[str, Path]:
+    h = home()
+    return {
+        "user_themes": h / ".config/omarchy/themes",
+        "stock_themes": omarchy_path() / "themes",
+        "state": Path(os.environ.get("OMAOFFICE_STATE_DIR", h / ".local/state/omarchy/omaoffice")),
+        "cache": Path(os.environ.get("OMAOFFICE_CACHE_DIR", h / ".cache/omarchy/omaoffice")),
+        "menu": h / ".config/omarchy/extensions/omarchy-menu.jsonc",
+        "current_theme_name": h / ".local/state/omarchy/current/theme.name",
+    }
+
+
+def note(msg: str) -> None:
+    print(f"omaoffice: {msg}", file=sys.stderr)
+
+
+# --------------------------------------------------------------------------- profiles
+
+
+def profile_dirs() -> list[Path]:
+    """Every LibreOffice user profile (native and Flatpak), creating the native one.
+
+    LibreOffice keeps its profile under a numbered folder (``4`` today); the
+    references glob it, and so do we. When LibreOffice has never been started
+    there is no profile yet: seed ``libreoffice/4/user`` so the first launch
+    already comes up themed. LibreOffice merges an existing
+    registrymodifications.xcu into the profile it builds.
+    """
+    override = os.environ.get("OMAOFFICE_PROFILE_DIRS")
+    if override:
+        return [Path(p) for p in override.split(":") if p]
+    h = home()
+    config = Path(os.environ.get("XDG_CONFIG_HOME", h / ".config"))
+    found: list[Path] = []
+    for pattern in (
+        str(config / "libreoffice" / "*" / "user"),
+        str(h / ".var/app/org.libreoffice.LibreOffice/config/libreoffice/*/user"),
+    ):
+        found.extend(Path(p) for p in sorted(glob.glob(pattern)) if Path(p).is_dir())
+    if not any(str(p).startswith(str(config)) for p in found):
+        native = config / "libreoffice" / "4" / "user"
+        if shutil.which("soffice") or shutil.which("libreoffice") or native.parent.is_dir():
+            native.mkdir(parents=True, exist_ok=True)
+            found.insert(0, native)
+    return found
+
+
+def libreoffice_running() -> bool:
+    if os.environ.get("OMAOFFICE_ASSUME_RUNNING") is not None:
+        return os.environ["OMAOFFICE_ASSUME_RUNNING"] == "1"
+    try:
+        result = subprocess.run(
+            ["pgrep", "-u", str(os.getuid()), "-f", r"soffice\.bin|oosplash"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except FileNotFoundError:
+        return False
+    return result.returncode == 0
+
+
+# --------------------------------------------------------------------------- palette
+
+
+def on_color(base: str, candidates: list[str]) -> str:
+    """Best-reading candidate on ``base`` by WCAG contrast (Chroma's rule).
+
+    Falls back to black or white only when the theme's own text colors cannot
+    reach 4.5:1 and plain ink does better."""
+    best = max(candidates, key=lambda c: contrast_ratio(c, base))
+    if contrast_ratio(best, base) < 4.5:
+        plain = max(("#000000", "#ffffff"), key=lambda c: contrast_ratio(c, base))
+        if contrast_ratio(plain, base) > contrast_ratio(best, base):
+            best = plain
+    return best
+
+
+def theme_dir(slug: str) -> Path | None:
+    return omakit.theme_dir(slug, paths()["user_themes"], paths()["stock_themes"])
+
+
+def list_theme_slugs() -> list[str]:
+    return omakit.list_theme_slugs(paths()["user_themes"], paths()["stock_themes"])
+
+
+def current_omarchy_slug() -> str | None:
+    return omakit.current_omarchy_slug(paths()["current_theme_name"])
+
+
+def current_omaoffice_slug() -> str | None:
+    current = paths()["state"] / "current"
+    if current.is_file():
+        return slugify(current.read_text(encoding="utf-8").strip())
+    return None
+
+
+def palette_from_theme(slug: str) -> dict[str, Any]:
+    directory = theme_dir(slug)
+    if directory is None:
+        raise FileNotFoundError(f"theme not found or missing colors.toml: {slug}")
+    raw = omakit.resolved_colors(directory / "colors.toml")
+    mode = (raw.get("mode") or raw.get("theme_type") or "dark").strip().lower()
+    dark = mode != "light"
+
+    def col(fallback: str, *keys: str) -> str:
+        for key in keys:
+            if raw.get(key):
+                return parse_hex(raw[key], fallback)
+        return parse_hex("", fallback)
+
+    background = col("#1e1e2e", "background")
+    foreground = col("#cdd6f4", "foreground")
+    accent = col("#89b4fa", "accent", "blue")
+    t = {
+        "background": background,
+        "foreground": foreground,
+        "accent": accent,
+        "dark_background": col(omakit.darken(background, 0.15), "dark_background"),
+        "darker_background": col(omakit.darken(background, 0.35), "darker_background"),
+        "lighter_background": col(omakit.lighten(background, 0.12), "lighter_background"),
+        "selection": col(omakit.lighten(background, 0.18), "selection", "selection_background"),
+        "muted": col("#585b70", "muted", "color8"),
+        "dark_foreground": col("#6c7086", "dark_foreground", "muted"),
+        "light_foreground": col(foreground, "light_foreground", "foreground"),
+        "red": col(accent, "red", "color1"),
+        "green": col(accent, "green", "color2"),
+        "yellow": col(accent, "yellow", "color3"),
+        "blue": col(accent, "blue", "color4"),
+        "magenta": col(accent, "magenta", "purple", "color5"),
+        "cyan": col(accent, "cyan", "color6"),
+        "orange": col(accent, "orange", "yellow"),
+    }
+
+    # UI surfaces: Chroma's GTK mapping, so LibreOffice sits with GTK apps.
+    if dark:
+        window_bg = t["background"]
+        view_bg = t["dark_background"]
+        surface_bg = t["lighter_background"]
+    else:
+        window_bg = t["dark_background"]
+        view_bg = t["background"]
+        surface_bg = t["background"]
+    headerbar_bg = t["darker_background"]
+    border = mix(window_bg, foreground, 0.18 if dark else 0.22)
+    ink = [t["background"], t["foreground"]]
+    # The open menubar item sits on the menubar; light palettes often put
+    # selection and darker_background within a shade of each other, so the
+    # highlight vanished. Fall back to an accent wash when it does.
+    menubar_hl = t["selection"]
+    if contrast_ratio(menubar_hl, headerbar_bg) < 1.25:
+        menubar_hl = mix(accent, headerbar_bg, 0.55)
+
+    return {
+        "slug": slugify(slug),
+        "name": pretty_name(slug),
+        "dark": dark,
+        **t,
+        "window_bg": window_bg,
+        "view_bg": view_bg,
+        "surface_bg": surface_bg,
+        "headerbar_bg": headerbar_bg,
+        "border": border,
+        "on_accent": on_color(accent, ink),
+        "on_selection": on_color(t["selection"], ink),
+        "menubar_hl": menubar_hl,
+        "on_menubar_hl": on_color(menubar_hl, ink),
+    }
+
+
+# Document roles — Catppuccin's LibreOffice port (templates/libreoffice-xcu.tera),
+# with Catppuccin slots translated to Omarchy ones (base → background,
+# crust → darker_background, surface0 → lighter_background, surface2 → muted,
+# text → foreground, teal → cyan, pink/mauve → magenta, peach → orange).
+# (role, palette key, IsVisible or None)
+DOC_ROLES: tuple[tuple[str, str, bool | None], ...] = (
+    ("DocColor", "background", None),
+    ("DocBoundaries", "background", True),
+    ("AppBackground", "darker_background", None),
+    ("TableBoundaries", "background", True),
+    ("FontColor", "foreground", None),
+    ("Links", "accent", True),
+    ("LinksVisited", "magenta", True),
+    ("Spell", "red", None),
+    ("SmartTags", "magenta", None),
+    ("Shadow", "foreground", True),
+    ("WriterTextGrid", "background", None),
+    ("WriterFieldShadings", "background", True),
+    ("WriterIdxShadings", "background", True),
+    ("WriterDirectCursor", "foreground", True),
+    ("WriterSectionBoundaries", "background", True),
+    ("WriterHeaderFooterMark", "cyan", None),
+    ("WriterPageBreaks", "blue", None),
+    ("HTMLSGML", "blue", None),
+    ("HTMLComment", "green", None),
+    ("HTMLKeyword", "red", None),
+    ("HTMLUnknown", "foreground", None),
+    ("CalcGrid", "muted", None),
+    ("CalcPageBreak", "blue", None),
+    ("CalcPageBreakManual", "blue", None),
+    ("CalcPageBreakAutomatic", "background", None),
+    ("CalcDetective", "cyan", None),
+    ("CalcDetectiveError", "red", None),
+    ("CalcReference", "magenta", None),
+    ("CalcNotesBackground", "background", None),
+    ("CalcValue", "blue", None),
+    ("CalcFormula", "green", None),
+    ("CalcText", "accent", None),
+    ("CalcProtectedBackground", "background", None),
+    ("DrawGrid", "lighter_background", True),
+    ("BASICIdentifier", "cyan", None),
+    ("BASICComment", "blue", None),
+    ("BASICNumber", "magenta", None),
+    ("BASICString", "yellow", None),
+    ("BASICOperator", "green", None),
+    ("BASICKeyword", "orange", None),
+    ("BASICError", "red", None),
+    ("SQLIdentifier", "green", None),
+    ("SQLNumber", "green", None),
+    ("SQLString", "yellow", None),
+    ("SQLOperator", "foreground", None),
+    ("SQLKeyword", "cyan", None),
+    ("SQLParameter", "orange", None),
+    ("SQLComment", "blue", None),
+)
+
+# UI roles (LibreOffice 24.8+ theming). No upstream port sets these; they
+# follow Chroma's GTK mapping. (role, palette key)
+UI_ROLES: tuple[tuple[str, str], ...] = (
+    ("WindowColor", "window_bg"),
+    ("WindowTextColor", "foreground"),
+    ("BaseColor", "view_bg"),
+    ("ButtonColor", "surface_bg"),
+    ("ButtonTextColor", "foreground"),
+    ("AccentColor", "accent"),
+    ("DisabledColor", "muted"),
+    ("DisabledTextColor", "dark_foreground"),
+    ("ShadowColor", "darker_background"),
+    ("SeparatorColor", "border"),
+    ("FaceColor", "window_bg"),
+    ("ActiveColor", "headerbar_bg"),
+    ("ActiveTextColor", "foreground"),
+    ("ActiveBorderColor", "border"),
+    ("FieldColor", "view_bg"),
+    ("MenuBarColor", "headerbar_bg"),
+    ("MenuBarTextColor", "foreground"),
+    ("MenuBarHighlightColor", "menubar_hl"),
+    ("MenuBarHighlightTextColor", "on_menubar_hl"),
+    ("MenuColor", "surface_bg"),
+    ("MenuTextColor", "foreground"),
+    ("MenuHighlightColor", "accent"),
+    ("MenuHighlightTextColor", "on_accent"),
+    ("MenuBorderColor", "border"),
+    ("InactiveColor", "window_bg"),
+    ("InactiveTextColor", "dark_foreground"),
+    ("InactiveBorderColor", "border"),
+)
+
+
+def lo_int(color: str) -> int:
+    r, g, b = hex_to_rgb(color)
+    return (r << 16) | (g << 8) | b
+
+
+def render_scheme_item(palette: dict[str, Any]) -> str:
+    nodes: list[str] = []
+    for role, key, visible in DOC_ROLES:
+        props = f'<prop oor:name="Color" oor:op="fuse"><value>{lo_int(palette[key])}</value></prop>'
+        if visible is not None:
+            props += (
+                f'<prop oor:name="IsVisible" oor:op="fuse"><value>{"true" if visible else "false"}'
+                "</value></prop>"
+            )
+        nodes.append(f'<node oor:name="{role}">{props}</node>')
+    for role, key in UI_ROLES:
+        nodes.append(
+            f'<node oor:name="{role}"><prop oor:name="Color" oor:op="fuse">'
+            f"<value>{lo_int(palette[key])}</value></prop></node>"
+        )
+    return (
+        f'<item oor:path="{SCHEME_PATH}"><node oor:name="{SCHEME_NAME}" oor:op="replace">'
+        + "".join(nodes)
+        + "</node></item>"
+    )
+
+
+def prop_item(path: str, name: str, value: str) -> str:
+    return (
+        f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse">'
+        f"<value>{escape(value)}</value></prop></item>"
+    )
+
+
+def owned_items(palette: dict[str, Any]) -> list[str]:
+    return [
+        render_scheme_item(palette),
+        prop_item(CURRENT_PATH, "CurrentColorScheme", SCHEME_NAME),
+        prop_item(APPEARANCE_PATH, "LibreOfficeTheme", str(THEME_ENABLED)),
+        prop_item(
+            APPEARANCE_PATH,
+            "ApplicationAppearance",
+            str(APPEARANCE_DARK if palette["dark"] else APPEARANCE_LIGHT),
+        ),
+        # Default true keeps the page white whatever the scheme says; the
+        # references paint the page, so let DocColor through.
+        prop_item(APPEARANCE_PATH, "UseOnlyWhiteDocBackground", "false"),
+    ]
+
+
+# --------------------------------------------------------------------------- xcu editing
+
+
+def _scheme_re() -> re.Pattern[str]:
+    return re.compile(
+        r'[ \t]*<item oor:path="' + re.escape(SCHEME_PATH) + r'"><node oor:name="'
+        + re.escape(SCHEME_NAME) + r'"[^>]*>.*?</item>[ \t]*\n?',
+        re.S,
+    )
+
+
+def _prop_re(path: str, name: str) -> re.Pattern[str]:
+    return re.compile(
+        r'[ \t]*<item oor:path="' + re.escape(path) + r'"><prop oor:name="' + re.escape(name)
+        + r'"[^>]*>.*?</item>[ \t]*\n?',
+        re.S,
+    )
+
+
+def read_prop(content: str, path: str, name: str) -> str | None:
+    m = _prop_re(path, name).search(content)
+    if not m:
+        return None
+    v = re.search(r"<value>(.*?)</value>", m.group(0), re.S)
+    return v.group(1) if v else ""
+
+
+def strip_owned(content: str) -> str:
+    content = _scheme_re().sub("", content)
+    for path, name in OWNED_PROPS:
+        content = _prop_re(path, name).sub("", content)
+    return content
+
+
+def with_items(content: str, items: list[str]) -> str:
+    if not content.strip():
+        content = XCU_HEAD + XCU_TAIL
+    idx = content.rfind("</oor:items>")
+    if idx < 0:
+        raise RuntimeError("registrymodifications.xcu has no closing </oor:items>")
+    head = content[:idx]
+    if not head.endswith("\n"):
+        head += "\n"
+    return head + "".join(item + "\n" for item in items) + content[idx:]
+
+
+def previous_values_file(profile: Path) -> Path:
+    key = re.sub(r"[^A-Za-z0-9]+", "_", str(profile)).strip("_")
+    return paths()["state"] / "previous" / f"{key}.json"
+
+
+def remember_previous(profile: Path, content: str) -> None:
+    """Record the user's own values once, so uninstall can put them back."""
+    target = previous_values_file(profile)
+    if target.is_file():
+        return
+    saved = {f"{path}|{name}": read_prop(content, path, name) for path, name in OWNED_PROPS}
+    atomic_write(target, json.dumps(saved, indent=2) + "\n")
+    backup = paths()["state"] / "backup" / (target.stem + ".registrymodifications.xcu")
+    if content and not backup.exists():
+        atomic_write(backup, content)
+
+
+def write_profile(profile: Path, palette: dict[str, Any]) -> None:
+    xcu = profile / "registrymodifications.xcu"
+    content = xcu.read_text(encoding="utf-8") if xcu.is_file() else ""
+    remember_previous(profile, content)
+    updated = with_items(strip_owned(content), owned_items(palette))
+    if updated != content:
+        atomic_write(xcu, updated)
+    atomic_write(profile / "config" / PALETTE_FILE, render_soc(palette))
+
+
+def restore_profile(profile: Path) -> bool:
+    xcu = profile / "registrymodifications.xcu"
+    if not xcu.is_file():
+        return False
+    content = xcu.read_text(encoding="utf-8")
+    stripped = strip_owned(content)
+    saved_file = previous_values_file(profile)
+    restore: list[str] = []
+    if saved_file.is_file():
+        try:
+            saved = json.loads(saved_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        for path, name in OWNED_PROPS:
+            value = saved.get(f"{path}|{name}")
+            if value is not None:
+                restore.append(prop_item(path, name, unescape(value)))
+    updated = with_items(stripped, restore) if restore else stripped
+    if updated != content:
+        atomic_write(xcu, updated)
+    soc = profile / "config" / PALETTE_FILE
+    if soc.is_file() and PALETTE_MARKER in soc.read_text(encoding="utf-8", errors="ignore"):
+        soc.unlink()
+    return True
+
+
+# --------------------------------------------------------------------------- .soc palette
+
+
+SOC_ROLES = (
+    ("Background", "background"),
+    ("Surface", "lighter_background"),
+    ("Selection", "selection"),
+    ("Muted", "muted"),
+    ("Foreground", "foreground"),
+    ("Accent", "accent"),
+    ("Red", "red"),
+    ("Orange", "orange"),
+    ("Yellow", "yellow"),
+    ("Green", "green"),
+    ("Cyan", "cyan"),
+    ("Blue", "blue"),
+    ("Magenta", "magenta"),
+)
+
+
+def render_soc(palette: dict[str, Any]) -> str:
+    rows = "\n".join(
+        f'  <draw:color draw:name="Omarchy {name}" draw:color="{palette[key]}"/>'
+        for name, key in SOC_ROLES
+    )
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+{PALETTE_MARKER}
+<office:color-table xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="http://www.w3.org/2000/svg" xmlns:ooo="http://openoffice.org/2004/office">
+{rows}
+</office:color-table>
+"""
+
+
+# --------------------------------------------------------------------------- apply
+
+
+def notify(title: str, body: str) -> None:
+    for cmd in (["omarchy-notification-send", title, body], ["notify-send", title, body]):
+        try:
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=5)
+            return
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            continue
+
+
+def apply_now(slug: str) -> list[Path]:
+    palette = palette_from_theme(slug)
+    written = []
+    for profile in profile_dirs():
+        write_profile(profile, palette)
+        written.append(profile)
+    return written
+
+
+def spawn_waiter() -> None:
+    """LibreOffice rewrites registrymodifications.xcu when it quits, so an edit
+    made while it runs would be lost. Queue the theme and apply it on exit."""
+    if os.environ.get("OMAOFFICE_NO_WAITER") == "1":  # tests drive the waiter themselves
+        return
+    subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), "apply-when-closed"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env={**os.environ, "OMAOFFICE_PLUGIN_DIR": str(plugin_dir())},
+    )
+
+
+def set_theme(slug: str, *, quiet: bool = False) -> int:
+    slug = slugify(slug)
+    if theme_dir(slug) is None:
+        note(f"theme not found: {slug}")
+        return 1
+    state = paths()["state"]
+    state.mkdir(parents=True, exist_ok=True)
+    atomic_write(state / "current", slug + "\n")
+
+    if libreoffice_running():
+        atomic_write(state / "pending", slug + "\n")
+        spawn_waiter()
+        notify("OmaOffice", f"{pretty_name(slug)} applies when you close LibreOffice.")
+        if not quiet:
+            note("LibreOffice is open — the theme applies as soon as every LibreOffice window is closed")
+        return 0
+
+    (state / "pending").unlink(missing_ok=True)
+    written = apply_now(slug)
+    if not quiet:
+        for profile in written:
+            note(f"wrote {profile / 'registrymodifications.xcu'}")
+        note(f"LibreOffice color scheme {SCHEME_NAME} ← {pretty_name(slug)}")
+    return 0
+
+
+def cmd_apply_when_closed(_: argparse.Namespace) -> int:
+    state = paths()["state"]
+    state.mkdir(parents=True, exist_ok=True)
+    with open(state / "waiter.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return 0  # another waiter already holds the queue
+        deadline = time.monotonic() + 24 * 3600
+        while libreoffice_running():
+            if time.monotonic() > deadline:
+                return 1
+            time.sleep(2)
+        time.sleep(1)  # let LibreOffice finish flushing its profile
+        pending = state / "pending"
+        if not pending.is_file():
+            return 0
+        slug = slugify(pending.read_text(encoding="utf-8").strip())
+        pending.unlink(missing_ok=True)
+        if theme_dir(slug) is None:
+            return 1
+        apply_now(slug)
+    return 0
+
+
+# --------------------------------------------------------------------------- mockups
+
+
+@lru_cache(maxsize=None)
+def try_font(size: int, serif: bool = False, bold: bool = False):
+    serif_files = (
+        ["/usr/share/fonts/liberation/LiberationSerif-Bold.ttf", "/usr/share/fonts/TTF/LiberationSerif-Bold.ttf",
+         "/usr/share/fonts/noto/NotoSerif-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf"]
+        if bold
+        else ["/usr/share/fonts/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/TTF/LiberationSerif-Regular.ttf",
+              "/usr/share/fonts/noto/NotoSerif-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSerif.ttf"]
+    )
+    sans_files = (
+        ["/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf"]
+        if bold
+        else ["/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+              "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"]
+    )
+    for path in serif_files if serif else sans_files:
+        if Path(path).is_file():
+            try:
+                return ImageFont.truetype(path, size=size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+# omarchy-menu-images crops 1536×864 sources to 768×475 tiles; keep the window
+# chrome inside the safe area so the sides survive the crop.
+MOCKUP_SIZE = (1536, 864)
+SAFE_X = 120
+SAFE_Y = 40
+MOCKUP_LAYOUT_VERSION = "1"
+
+# Dracula's LibreOffice screenshot is the shape: a dark page on the darker
+# application background, a two-color title, a right-aligned byline, a colored
+# lead-in and body text with a red closing line. (Public-domain Stoker text.)
+BODY = (
+    "I began to fear as I wrote in this book that I was getting too diffuse. But "
+    "now I am glad that I went into detail from the first, for there is something "
+    "so strange about this place and all in it that I cannot but feel uneasy. I "
+    "wish I were safe out of it, or that I had never come."
+)
+BODY2 = (
+    "I only slept a few hours when I went to bed, and feeling that I could not "
+    "sleep any more, got up. I had hung my shaving glass by the window, and was "
+    "just beginning to shave."
+)
+
+
+def _wrap(draw, text: str, font, width: int, first_indent: int = 0) -> list[tuple[str, int]]:
+    lines: list[tuple[str, int]] = []
+    words = text.split()
+    line = ""
+    indent = first_indent
+    for word in words:
+        trial = (line + " " + word).strip()
+        if draw.textlength(trial, font=font) + indent > width and line:
+            lines.append((line, indent))
+            line, indent = word, 0
+        else:
+            line = trial
+    if line:
+        lines.append((line, indent))
+    return lines
+
+
+def _chevron(draw, x: int, y: int, fill, *, open_: bool) -> None:
+    if open_:
+        draw.polygon([(x, y), (x + 10, y), (x + 5, y + 6)], fill=fill)
+    else:
+        draw.polygon([(x + 2, y - 2), (x + 8, y + 3), (x + 2, y + 8)], fill=fill)
+
+
+def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = MOCKUP_SIZE) -> Path:
+    w, h = size
+    rgb = lambda key: hex_to_rgb(palette[key])  # noqa: E731
+    img = Image.new("RGB", size, rgb("darker_background"))
+    draw = ImageDraw.Draw(img)
+    ui = try_font(15)
+    ui_sm = try_font(13)
+    ui_bold = try_font(15, bold=True)
+
+    x0, y0, x1, y1 = SAFE_X, SAFE_Y, w - SAFE_X, h - SAFE_Y
+    draw.rectangle((x0, y0, x1, y1), fill=rgb("window_bg"), outline=rgb("border"))
+
+    # Menu bar
+    menu_h = 30
+    draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y0 + menu_h), fill=rgb("headerbar_bg"))
+    mx = x0 + 14
+    for i, label in enumerate(("File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help")):
+        tw = draw.textlength(label, font=ui)
+        if i == 4:  # one open menu, like a hovered menubar item
+            draw.rounded_rectangle((mx - 6, y0 + 4, mx + tw + 6, y0 + menu_h - 4), radius=4, fill=rgb("menubar_hl"))
+            draw.text((mx, y0 + 7), label, font=ui, fill=rgb("on_menubar_hl"))
+        else:
+            draw.text((mx, y0 + 7), label, font=ui, fill=rgb("foreground"))
+        mx += tw + 22
+
+    # Standard + formatting toolbars
+    tb_top = y0 + menu_h + 1
+    tb_h = 34
+    for row in range(2):
+        ty = tb_top + row * tb_h
+        draw.rectangle((x0 + 1, ty, x1 - 1, ty + tb_h - 1), fill=rgb("window_bg"))
+        bx = x0 + 12
+        if row == 1:
+            for label, wid in (("Default Paragraph Style", 200), ("Liberation Serif", 160), ("12 pt", 64)):
+                draw.rounded_rectangle((bx, ty + 5, bx + wid, ty + tb_h - 6), radius=4, fill=rgb("view_bg"), outline=rgb("border"))
+                draw.text((bx + 8, ty + 9), label, font=ui_sm, fill=rgb("foreground"))
+                bx += wid + 10
+        for i in range(14 if row == 0 else 10):
+            box = (bx, ty + 7, bx + 20, ty + 27)
+            if row == 1 and i == 0:  # Bold toggled on
+                draw.rounded_rectangle((bx - 4, ty + 4, bx + 24, ty + 30), radius=4, fill=rgb("surface_bg"), outline=rgb("accent"))
+                draw.text((bx + 4, ty + 8), "B", font=ui_bold, fill=rgb("foreground"))
+            elif row == 1 and i in (1, 2):
+                draw.text((bx + 5, ty + 8), "IU"[i - 1], font=ui, fill=rgb("foreground"))
+            else:
+                key = ("accent", "foreground", "foreground", "green", "foreground", "red")[i % 6] if row == 0 else "foreground"
+                draw.rounded_rectangle(box, radius=3, outline=rgb(key), width=2)
+            bx += 32
+            if i in (3, 7, 10):
+                draw.line((bx - 6, ty + 8, bx - 6, ty + 26), fill=rgb("border"))
+                bx += 6
+
+    # Sidebar deck (right) with tab bar
+    body_top = tb_top + 2 * tb_h
+    status_h = 26
+    body_bottom = y1 - status_h
+    tabs_w = 36
+    deck_w = 210
+    tabs = (x1 - tabs_w, body_top, x1 - 1, body_bottom)
+    deck = (tabs[0] - deck_w, body_top, tabs[0] - 1, body_bottom)
+    draw.rectangle(tabs, fill=rgb("window_bg"))
+    draw.line((tabs[0], body_top, tabs[0], body_bottom), fill=rgb("border"))
+    for i in range(5):
+        cy = body_top + 14 + i * 38
+        if i == 0:
+            draw.rounded_rectangle((tabs[0] + 5, cy - 4, tabs[2] - 5, cy + 26), radius=4, fill=rgb("selection"))
+        draw.rounded_rectangle((tabs[0] + 11, cy + 2, tabs[2] - 11, cy + 20), radius=3, outline=rgb("foreground"), width=2)
+    draw.rectangle(deck, fill=rgb("window_bg"))
+    draw.line((deck[0], body_top, deck[0], body_bottom), fill=rgb("border"))
+    dy = body_top + 12
+    draw.text((deck[0] + 12, dy), "Properties", font=ui_bold, fill=rgb("foreground"))
+    dy += 34
+    for section, fields in (("Character", ("Liberation Serif", "12 pt")), ("Paragraph", ("Spacing", "Indent"))):
+        _chevron(draw, deck[0] + 14, dy + 6, rgb("foreground"), open_=True)
+        draw.text((deck[0] + 28, dy), section, font=ui, fill=rgb("foreground"))
+        dy += 26
+        for f in fields:
+            draw.rounded_rectangle((deck[0] + 14, dy, deck[2] - 14, dy + 24), radius=4, fill=rgb("view_bg"), outline=rgb("border"))
+            draw.text((deck[0] + 22, dy + 4), f, font=ui_sm, fill=rgb("foreground"))
+            dy += 32
+        dy += 10
+    _chevron(draw, deck[0] + 14, dy + 6, rgb("dark_foreground"), open_=False)
+    draw.text((deck[0] + 28, dy), "Page", font=ui, fill=rgb("dark_foreground"))
+
+    # Document area: ruler + application background + page
+    doc = (x0 + 1, body_top, deck[0] - 1, body_bottom)
+    ruler_h = 22
+    draw.rectangle((doc[0], doc[1], doc[2], doc[1] + ruler_h), fill=rgb("window_bg"))
+    draw.line((doc[0], doc[1] + ruler_h, doc[2], doc[1] + ruler_h), fill=rgb("border"))
+    area = (doc[0], doc[1] + ruler_h + 1, doc[2], doc[3])
+    draw.rectangle(area, fill=rgb("darker_background"))  # AppBackground
+
+    page_w = min(720, area[2] - area[0] - 60)
+    px0 = (area[0] + area[2]) // 2 - page_w // 2
+    px1 = px0 + page_w
+    py0 = area[1] + 22
+    # Ruler: white-ish strip over the page width, tick marks
+    draw.rectangle((px0, doc[1] + 4, px1, doc[1] + ruler_h - 4), fill=rgb("view_bg"))
+    for t in range(px0 + 60, px1 - 50, 19):
+        draw.line((t, doc[1] + 14, t, doc[1] + ruler_h - 5), fill=rgb("dark_foreground"))
+    draw.rectangle((px0, py0, px1, area[3] + 1), fill=rgb("background"), outline=rgb("lighter_background"))
+
+    margin = 70
+    tx0, tx1 = px0 + margin, px1 - margin
+    # Text-boundary corner marks (Dracula screenshot shape)
+    for cx, sx in ((tx0, -1), (tx1, 1)):
+        draw.line((cx, py0 + 40, cx, py0 + 58), fill=rgb("dark_foreground"))
+        draw.line((cx, py0 + 58, cx + 18 * sx, py0 + 58), fill=rgb("dark_foreground"))
+
+    ty = py0 + 66
+    title_a, title_b = "Omarchy", palette["name"]
+    f_title = try_font(38, serif=True, bold=True)
+    draw.text((tx0, ty), title_a + " ", font=f_title, fill=rgb("green"))
+    off = draw.textlength(title_a + " ", font=f_title)
+    draw.text((tx0 + off, ty), title_b, font=f_title, fill=rgb("magenta"))
+    cur_x = tx0 + off + draw.textlength(title_b, font=f_title) + 3
+    draw.line((cur_x, ty + 4, cur_x, ty + 46), fill=rgb("foreground"), width=2)
+    ty += 56
+    f_by = try_font(26, serif=True, bold=True)
+    byline = "by Bram Stoker, 1897"
+    draw.text((tx1 - draw.textlength(byline, font=f_by), ty), byline, font=f_by, fill=rgb("cyan"))
+    ty += 56
+
+    f_body = try_font(20, serif=True)
+    f_lead = try_font(20, serif=True, bold=True)
+    lead = "8 May. "
+    lines = _wrap(draw, "- " + BODY, f_body, tx1 - tx0, int(draw.textlength(lead, font=f_lead)))
+    draw.text((tx0, ty), lead, font=f_lead, fill=rgb("magenta"))
+    for text, indent in lines:
+        draw.text((tx0 + indent, ty), text, font=f_body, fill=rgb("foreground"))
+        ty += 27
+    ty += 14
+    lines2 = _wrap(draw, BODY2, f_body, tx1 - tx0)
+    for i, (text, _) in enumerate(lines2):
+        draw.text((tx0, ty), text, font=f_body, fill=rgb("foreground"))
+        if i == 0:
+            # AutoSpellcheck squiggle under one word (Spell = red)
+            word = "slept"
+            wx = tx0 + draw.textlength(text[: text.find(word)], font=f_body)
+            ww = draw.textlength(word, font=f_body)
+            pts = [(wx + k * 3, ty + 25 + (2 if k % 2 else 0)) for k in range(int(ww // 3) + 1)]
+            draw.line(pts, fill=rgb("red"), width=1)
+        ty += 27
+    ty += 14
+    link = "The castle is a veritable prison, and I am a prisoner!"
+    draw.text((tx0, ty), link, font=f_body, fill=rgb("red"))
+    ty += 34
+    href = "gutenberg.org/ebooks/345"
+    draw.text((tx0, ty), href, font=f_body, fill=rgb("accent"))
+    lw = draw.textlength(href, font=f_body)
+    draw.line((tx0, ty + 24, tx0 + lw, ty + 24), fill=rgb("accent"))
+
+    # Status bar
+    draw.rectangle((x0 + 1, body_bottom, x1 - 1, y1 - 1), fill=rgb("headerbar_bg"))
+    draw.line((x0 + 1, body_bottom, x1 - 1, body_bottom), fill=rgb("border"))
+    draw.text((x0 + 14, body_bottom + 5), "Page 1 of 1    182 words, 1,004 characters    Default Page Style    English (USA)",
+              font=ui_sm, fill=rgb("foreground"))
+    zoom = "100%"
+    draw.text((x1 - 14 - draw.textlength(zoom, font=ui_sm), body_bottom + 5), zoom, font=ui_sm, fill=rgb("foreground"))
+    zx = x1 - 200
+    draw.line((zx, body_bottom + 13, zx + 120, body_bottom + 13), fill=rgb("dark_foreground"), width=2)
+    draw.rectangle((zx + 56, body_bottom + 7, zx + 64, body_bottom + 19), fill=rgb("accent"))
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    img.save(dest, format="PNG", compress_level=3)
+    return dest
+
+
+def _preview_fingerprint(slug: str) -> str:
+    directory = theme_dir(slug)
+    colors = (directory / "colors.toml") if directory else None
+    return f"layout:{MOCKUP_LAYOUT_VERSION}|colors:{_input_token(colors)}"
+
+
+def preview_path(slug: str) -> Path:
+    return paths()["cache"] / "previews" / f"{slugify(slug)}.png"
+
+
+def generate_preview(slug: str, *, force: bool = False) -> Path:
+    dest = preview_path(slug)
+    fp = _preview_fingerprint(slug)
+    if not force and _preview_fresh(dest, fp):
+        return dest
+    render_mockup(palette_from_theme(slug), dest)
+    _write_preview_meta(dest, fp)
+    return dest
+
+
+def bust_image_picker_cache(preview_root: Path) -> None:
+    omakit.bust_image_picker_cache(
+        preview_root,
+        Path(os.environ.get("OMAOFFICE_IMAGE_SELECTOR_CACHE", home() / ".cache/omarchy/image-selector")),
+    )
+
+
+def generate_all_previews() -> list[Path]:
+    out: list[Path] = []
+    preview_root = paths()["cache"] / "previews"
+    preview_root.mkdir(parents=True, exist_ok=True)
+    wanted = sorted(set(list_theme_slugs()))
+    for existing in preview_root.glob("*.png"):
+        if existing.stem not in set(wanted):
+            existing.unlink(missing_ok=True)
+            _preview_meta_path(existing).unlink(missing_ok=True)
+    dirty = [s for s in wanted if not _preview_fresh(preview_path(s), _preview_fingerprint(s))]
+    if not dirty:
+        return out
+    Image._load()  # import Pillow before forking so workers inherit it
+    cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 2
+    from concurrent.futures import as_completed
+
+    with _preview_pool(max(1, min(len(dirty), cpus))) as pool:
+        futures = {pool.submit(generate_preview, s, force=True): s for s in dirty}
+        for fut in as_completed(futures):
+            try:
+                out.append(fut.result())
+            except Exception as error:  # noqa: BLE001
+                note(f"preview {futures[fut]}: {error}")
+    bust_image_picker_cache(preview_root)
+    return out
+
+
+# --------------------------------------------------------------------------- commands
+
+
+def cmd_list(_: argparse.Namespace) -> int:
+    for slug in list_theme_slugs():
+        print(slug)
+    return 0
+
+
+def cmd_current(_: argparse.Namespace) -> int:
+    slug = current_omaoffice_slug()
+    if not slug:
+        return 1
+    print(slug)
+    return 0
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    if args.theme:
+        if theme_dir(args.theme) is None:
+            note(f"theme not found: {args.theme}")
+            return 1
+        path = generate_preview(args.theme)
+        _prewarm_picker_cache(path.parent)
+        print(path)
+        return 0
+    written = generate_all_previews()
+    _prewarm_picker_cache(paths()["cache"] / "previews")
+    print(len(written))
+    return 0
+
+
+def cmd_set(args: argparse.Namespace) -> int:
+    return set_theme(args.theme, quiet=args.quiet)
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    slug = current_omarchy_slug()
+    if not slug:
+        note("no current Omarchy theme")
+        return 1
+    return set_theme(slug, quiet=args.quiet)
+
+
+def cmd_restore(_: argparse.Namespace) -> int:
+    if libreoffice_running():
+        note("close LibreOffice first — it rewrites its settings when it quits")
+        return 1
+    for profile in profile_dirs():
+        if restore_profile(profile):
+            note(f"restored {profile / 'registrymodifications.xcu'}")
+    (paths()["state"] / "current").unlink(missing_ok=True)
+    (paths()["state"] / "pending").unlink(missing_ok=True)
+    return 0
+
+
+def cmd_switcher(_: argparse.Namespace) -> int:
+    generate_all_previews()
+    preview_dir = paths()["cache"] / "previews"
+    current = current_omaoffice_slug() or current_omarchy_slug()
+    cmd = ["omarchy-menu-images", "--lazy-thumbnails", "--print-name", "--show-labels", "--filterable"]
+    if current and (preview_dir / f"{current}.png").is_file():
+        cmd.extend(["--selected", str(preview_dir / f"{current}.png")])
+    cmd.append(str(preview_dir))
+    try:
+        result = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    except FileNotFoundError:
+        note("omarchy-menu-images not found")
+        return 1
+    choice = (result.stdout or "").strip()
+    if result.returncode != 0 and not choice:
+        return result.returncode or 1
+    if choice:
+        print(choice)
+    return 0
+
+
+MENU_START = "  // omaoffice:start"
+MENU_END = "  // omaoffice:end"
+
+
+def menu_action() -> str:
+    switcher = plugin_dir() / "bin" / "omaoffice-switcher"
+    setter = plugin_dir() / "bin" / "omaoffice-set"
+    return f'theme="$({switcher})"; [[ -n $theme ]] && {setter} "$theme"'
+
+
+def install_menu_entry() -> None:
+    path = paths()["menu"]
+    content = path.read_text(encoding="utf-8") if path.is_file() else "{\n}\n"
+    content = remove_marked(content, MENU_START, MENU_END)
+    entry = {
+        "icon": "\U000f0219",
+        "label": "LibreOffice",
+        "description": "Preview Omarchy palettes on a mock Writer window and apply them to LibreOffice",
+        "action": menu_action(),
+    }
+    brace = content.find("{")
+    if brace < 0:
+        raise RuntimeError(f"menu config has no root object: {path}")
+    block = "\n".join(
+        [MENU_START, f'  {json.dumps("appearance.extenders.libreoffice")}: {json.dumps(entry, ensure_ascii=False)},', MENU_END]
+    )
+    updated = content[: brace + 1] + "\n" + block + "\n" + content[brace + 1 :]
+    atomic_write(path, ensure_extender_parent(updated))
+    normalize_style_extender_menu_order(path)
+
+
+def cmd_install_menu(_: argparse.Namespace) -> int:
+    install_menu_entry()
+    note(f"menu entry → {paths()['menu']}")
+    return 0
+
+
+def cmd_uninstall_menu(_: argparse.Namespace) -> int:
+    omakit.uninstall_menu_entry(paths()["menu"], MENU_START, MENU_END)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="omaoffice", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("list", help="List Omarchy theme slugs with colors.toml").set_defaults(func=cmd_list)
+    sub.add_parser("current", help="Print the last applied OmaOffice theme slug").set_defaults(func=cmd_current)
+    preview = sub.add_parser("preview", help="Render mockup PNG(s)")
+    preview.add_argument("theme", nargs="?", help="Theme slug; omit for all")
+    preview.set_defaults(func=cmd_preview)
+    set_cmd = sub.add_parser("set", help="Apply a theme to LibreOffice")
+    set_cmd.add_argument("theme")
+    set_cmd.add_argument("--quiet", action="store_true")
+    set_cmd.set_defaults(func=cmd_set)
+    sync = sub.add_parser("sync", help="Apply the current Omarchy theme to LibreOffice")
+    sync.add_argument("--quiet", action="store_true")
+    sync.set_defaults(func=cmd_sync)
+    sub.add_parser("restore", help="Remove the Omarchy scheme and put back your own LibreOffice settings").set_defaults(func=cmd_restore)
+    sub.add_parser("apply-when-closed", help=argparse.SUPPRESS).set_defaults(func=cmd_apply_when_closed)
+    sub.add_parser("switcher", help="Open the mockup picker and print the selected slug").set_defaults(func=cmd_switcher)
+    sub.add_parser("install-menu", help="Add Appearance > Extenders > LibreOffice").set_defaults(func=cmd_install_menu)
+    sub.add_parser("uninstall-menu", help="Remove the Appearance > Extenders > LibreOffice entry").set_defaults(func=cmd_uninstall_menu)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return int(args.func(args))
+    except BrokenPipeError:
+        return 0
+    except Exception as error:  # noqa: BLE001 — CLI boundary
+        note(str(error))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

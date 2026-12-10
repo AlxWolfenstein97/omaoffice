@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Lightweight self-check for OmaOffice. Never touches your real LibreOffice profile.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fail=0
+pass() { printf 'ok  %s\n' "$1"; }
+bad()  { printf 'FAIL %s\n' "$1"; fail=1; }
+
+[[ -x $here/bin/omaoffice ]] || bad "omaoffice not executable"
+[[ -x $here/bin/omaoffice-switcher ]] || bad "omaoffice-switcher not executable"
+[[ -f $here/manifest.json ]] || bad "manifest.json missing"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+real_omarchy="${OMARCHY_PATH:-/usr/share/omarchy}"
+mkdir -p "$tmp/themes/fixture" "$tmp/.config/omarchy/themes" "$tmp/.local/state/omarchy/current" \
+  "$tmp/profile" "$tmp/flatpak-profile"
+cat >"$tmp/themes/fixture/colors.toml" <<'TOML'
+mode = "dark"
+accent = "#FF3D9A"
+background = "#0B0618"
+foreground = "#F2E8FF"
+dark_background = "#070412"
+darker_background = "#04020C"
+lighter_background = "#1A1030"
+muted = "#5A4A78"
+selection = "#2A1848"
+red = "#FF3355"
+green = "#3DFF9A"
+yellow = "#FFD400"
+orange = "#FF8800"
+blue = "#5B7CFF"
+magenta = "#FF3D9A"
+cyan = "#00E8FF"
+TOML
+printf 'fixture\n' >"$tmp/.local/state/omarchy/current/theme.name"
+# An existing profile with the user's own scheme choice, and one LibreOffice never wrote.
+cat >"$tmp/profile/registrymodifications.xcu" <<'XCU'
+<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop></item>
+<item oor:path="/org.openoffice.Office.UI/ColorScheme"><prop oor:name="CurrentColorScheme" oor:op="fuse"><value>Dracula</value></prop></item>
+</oor:items>
+XCU
+
+export OMAOFFICE_HOME="$tmp" OMAOFFICE_PLUGIN_DIR="$here" OMARCHY_PATH="$tmp"
+export OMAOFFICE_STATE_DIR="$tmp/state" OMAOFFICE_CACHE_DIR="$tmp/cache"
+export OMAOFFICE_PROFILE_DIRS="$tmp/profile:$tmp/flatpak-profile"
+export OMAOFFICE_ASSUME_RUNNING=0 OMAOFFICE_NO_WAITER=1
+xcu="$tmp/profile/registrymodifications.xcu"
+
+"$here/bin/omaoffice" sync --quiet && pass "sync fixture" || bad "sync fixture"
+python3 - "$xcu" <<'PY' && pass "xcu is well-formed XML" || bad "xcu is well-formed XML"
+import sys, xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])
+PY
+grep -q '<node oor:name="Omarchy" oor:op="replace">' "$xcu" && pass "Omarchy scheme" || bad "Omarchy scheme"
+grep -q '<value>Omarchy</value>' "$xcu" && pass "scheme selected" || bad "scheme selected"
+grep -q 'Dracula' "$xcu" && bad "old selection replaced" || pass "old selection replaced"
+grep -q 'FirstRun' "$xcu" && pass "other settings kept" || bad "other settings kept"
+# DocColor = background #0b0618 = 722456; AppBackground = darker_background #04020c = 262668
+grep -q '<node oor:name="DocColor"><prop oor:name="Color" oor:op="fuse"><value>722456</value>' "$xcu" \
+  && pass "page uses background" || bad "page uses background"
+grep -q '<node oor:name="AppBackground"><prop oor:name="Color" oor:op="fuse"><value>262668</value>' "$xcu" \
+  && pass "app background uses darker_background" || bad "app background uses darker_background"
+grep -q 'oor:name="LibreOfficeTheme" oor:op="fuse"><value>1<' "$xcu" && pass "UI theming on" || bad "UI theming on"
+grep -q 'oor:name="ApplicationAppearance" oor:op="fuse"><value>2<' "$xcu" && pass "dark appearance" || bad "dark appearance"
+grep -q 'oor:name="UseOnlyWhiteDocBackground" oor:op="fuse"><value>false<' "$xcu" && pass "page not forced white" || bad "page not forced white"
+grep -q '<node oor:name="MenuHighlightTextColor"><prop oor:name="Color" oor:op="fuse"><value>722456<' "$xcu" \
+  && pass "dark ink on loud accent" || bad "dark ink on loud accent"
+[[ -f $tmp/flatpak-profile/registrymodifications.xcu ]] && pass "empty profile seeded" || bad "empty profile seeded"
+grep -q 'draw:color="#ff3d9a"' "$tmp/profile/config/omarchy.soc" && pass "palette .soc" || bad "palette .soc"
+
+"$here/bin/omaoffice" sync --quiet
+[[ $(grep -c 'oor:name="Omarchy"' "$xcu") == 1 ]] && pass "re-apply is idempotent" || bad "re-apply is idempotent"
+
+# LibreOffice open: nothing is written now (it would be lost on exit), the theme is queued.
+before=$(sha256sum "$xcu")
+OMAOFFICE_ASSUME_RUNNING=1 "$here/bin/omaoffice" set fixture --quiet
+[[ $(sha256sum "$xcu") == "$before" ]] && pass "no write while LibreOffice runs" || bad "no write while LibreOffice runs"
+[[ -f $tmp/state/pending ]] && pass "theme queued" || bad "theme queued"
+OMAOFFICE_ASSUME_RUNNING=0 "$here/bin/omaoffice" apply-when-closed
+[[ ! -f $tmp/state/pending ]] && pass "queued theme applied on close" || bad "queued theme applied on close"
+
+"$here/bin/omaoffice" restore 2>/dev/null
+grep -q 'oor:name="Omarchy"' "$xcu" && bad "restore removes scheme" || pass "restore removes scheme"
+grep -q '<value>Dracula</value>' "$xcu" && pass "restore puts back your scheme" || bad "restore puts back your scheme"
+grep -q 'LibreOfficeTheme' "$xcu" && bad "restore drops UI theming" || pass "restore drops UI theming"
+[[ -f $tmp/profile/config/omarchy.soc ]] && bad "restore removes palette" || pass "restore removes palette"
+
+if "$here/bin/omaoffice" preview fixture >/dev/null 2>&1; then
+  [[ -f $tmp/cache/previews/fixture.png ]] && pass "preview png" || bad "preview png"
+else
+  bad "preview fixture"
+fi
+
+stock="$tmp/themes"
+mkdir -p "$stock/arm-only"
+cp "$stock/fixture/colors.toml" "$stock/arm-only/"
+printf 'anduril,bluechip\n' >"$stock/arm-only/hardware"
+grep -qx 'arm-only' <<<"$("$here/bin/omaoffice" list)" && bad "stock hardware theme hidden" || pass "stock hardware theme hidden"
+
+if [[ -f $real_omarchy/themes/catppuccin/colors.toml ]]; then
+  if out=$(OMARCHY_PATH="$real_omarchy" OMAOFFICE_HOME="$tmp/parity-home" python3 "$here/tests/catppuccin_parity.py" 2>&1); then
+    pass "${out##*$'\n'}"
+  else
+    bad "catppuccin parity: $out"
+  fi
+fi
+
+if command -v omarchy >/dev/null 2>&1; then
+  omarchy plugin validate "$here" >/dev/null 2>&1 && pass "omarchy plugin validate" || bad "omarchy plugin validate"
+fi
+
+if (( fail )); then echo "omaoffice check: FAILED"; exit 1; fi
+echo "omaoffice check: all good"

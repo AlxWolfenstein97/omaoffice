@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.alxwolfenstein97.omaoffice",
+  "name": "OmaOffice",
+  "version": "1.0.0",
+  "author": "AlxWolfenstein97",
+  "license": "MIT",
+  "description": "Appearance → Extenders → LibreOffice: LibreOffice window and document colors from colors.toml. Read the README to arm the theme hook and Appearance menu.",
+  "homepage": "https://github.com/AlxWolfenstein97/omaoffice",
+  "repository": "https://github.com/AlxWolfenstein97/omaoffice",
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

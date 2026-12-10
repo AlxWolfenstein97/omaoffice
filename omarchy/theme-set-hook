@@ -1,0 +1,10 @@
+#!/bin/bash
+# omaoffice theme-set hook — keep LibreOffice in step with the desktop theme.
+set -uo pipefail
+
+PLUGIN="${OMAOFFICE_PLUGIN_DIR:-$HOME/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice}"
+SYNC="$PLUGIN/bin/omaoffice-sync"
+
+[[ -x $SYNC ]] || exit 0
+"$SYNC" --quiet >/dev/null 2>&1 || true
+exit 0
