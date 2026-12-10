@@ -178,16 +178,21 @@ def profile_dirs() -> list[Path]:
 def libreoffice_running() -> bool:
     if os.environ.get("OMAOFFICE_ASSUME_RUNNING") is not None:
         return os.environ["OMAOFFICE_ASSUME_RUNNING"] == "1"
-    try:
-        result = subprocess.run(
-            ["pgrep", "-u", str(os.getuid()), "-f", r"soffice\.bin|oosplash"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    except FileNotFoundError:
-        return False
-    return result.returncode == 0
+    # Match the process name, never the command line: -f also matches any
+    # shell or editor whose arguments merely mention soffice.bin.
+    for name in ("soffice.bin", "oosplash"):
+        try:
+            result = subprocess.run(
+                ["pgrep", "-u", str(os.getuid()), "-x", name],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        except FileNotFoundError:
+            return False
+        if result.returncode == 0:
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------- palette
