@@ -832,7 +832,7 @@ def try_font(size: int, serif: bool = False, bold: bool = False):
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 SAFE_Y = 40
-MOCKUP_LAYOUT_VERSION = "1"
+MOCKUP_LAYOUT_VERSION = "2"
 
 # Dracula's LibreOffice screenshot is the shape: a dark page on the darker
 # application background, a two-color title, a right-aligned byline, a colored
@@ -874,115 +874,149 @@ def _chevron(draw, x: int, y: int, fill, *, open_: bool) -> None:
         draw.polygon([(x + 2, y - 2), (x + 8, y + 3), (x + 2, y + 8)], fill=fill)
 
 
+# Stock LibreOffice chrome on Omarchy: the GTK backend under the Adwaita-dark
+# theme Omarchy ships (also on light themes). Sampled from a real Writer
+# window; OmaOffice leaves this alone, so the mockup draws it as-is.
+STOCK = {
+    "bar": "#353535",
+    "fg": "#eeeeec",
+    "field": "#2d2d2d",
+    "field_edge": "#1f1f1f",
+    "dim": "#757575",
+    "tick": "#919190",
+    "font_red": "#e01b24",
+    "mark_yellow": "#f6d32d",
+}
+
+
+def _icon(draw, x: int, y: int, kind: int, fill) -> None:
+    """A small outline glyph standing in for a toolbar icon."""
+    k = kind % 6
+    if k == 0:
+        draw.rectangle((x + 2, y + 1, x + 15, y + 17), outline=fill, width=2)
+    elif k == 1:
+        draw.polygon([(x + 1, y + 5), (x + 7, y + 5), (x + 9, y + 2), (x + 17, y + 2), (x + 17, y + 16), (x + 1, y + 16)], outline=fill)
+    elif k == 2:
+        draw.ellipse((x + 2, y + 2, x + 16, y + 16), outline=fill, width=2)
+    elif k == 3:
+        for dy in (3, 8, 13):
+            draw.line((x + 2, y + dy, x + 16, y + dy), fill=fill, width=2)
+    elif k == 4:
+        draw.line((x + 2, y + 16, x + 16, y + 2), fill=fill, width=2)
+        draw.line((x + 2, y + 2, x + 8, y + 2), fill=fill, width=2)
+    else:
+        draw.rounded_rectangle((x + 1, y + 3, x + 17, y + 15), radius=3, outline=fill, width=2)
+
+
 def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = MOCKUP_SIZE) -> Path:
+    """Writer as a new user sees it with OmaOffice and nothing else: stock
+    Omarchy chrome (Adwaita-dark), the theme on the page and around it."""
     w, h = size
     rgb = lambda key: hex_to_rgb(palette[key])  # noqa: E731
+    st = {k: hex_to_rgb(v) for k, v in STOCK.items()}
     img = Image.new("RGB", size, rgb("darker_background"))
     draw = ImageDraw.Draw(img)
     ui = try_font(15)
     ui_sm = try_font(13)
-    ui_bold = try_font(15, bold=True)
+    ui_bold = try_font(16, bold=True)
 
     x0, y0, x1, y1 = SAFE_X, SAFE_Y, w - SAFE_X, h - SAFE_Y
-    draw.rectangle((x0, y0, x1, y1), fill=rgb("window_bg"), outline=rgb("border"))
+    draw.rectangle((x0, y0, x1, y1), fill=st["bar"], outline=st["field_edge"])
 
     # Menu bar
-    menu_h = 30
-    draw.rectangle((x0 + 1, y0 + 1, x1 - 1, y0 + menu_h), fill=rgb("headerbar_bg"))
-    mx = x0 + 14
-    for i, label in enumerate(("File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help")):
-        tw = draw.textlength(label, font=ui)
-        if i == 4:  # one open menu, like a hovered menubar item
-            draw.rounded_rectangle((mx - 6, y0 + 4, mx + tw + 6, y0 + menu_h - 4), radius=4, fill=rgb("menubar_hl"))
-            draw.text((mx, y0 + 7), label, font=ui, fill=rgb("on_menubar_hl"))
-        else:
-            draw.text((mx, y0 + 7), label, font=ui, fill=rgb("foreground"))
-        mx += tw + 22
+    menu_h = 27
+    mx = x0 + 10
+    for label in ("File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help"):
+        draw.text((mx, y0 + 5), label, font=ui, fill=st["fg"])
+        mx += draw.textlength(label, font=ui) + 18
 
-    # Standard + formatting toolbars
-    tb_top = y0 + menu_h + 1
-    tb_h = 34
-    for row in range(2):
-        ty = tb_top + row * tb_h
-        draw.rectangle((x0 + 1, ty, x1 - 1, ty + tb_h - 1), fill=rgb("window_bg"))
-        bx = x0 + 12
-        if row == 1:
-            for label, wid in (("Default Paragraph Style", 200), ("Liberation Serif", 160), ("12 pt", 64)):
-                draw.rounded_rectangle((bx, ty + 5, bx + wid, ty + tb_h - 6), radius=4, fill=rgb("view_bg"), outline=rgb("border"))
-                draw.text((bx + 8, ty + 9), label, font=ui_sm, fill=rgb("foreground"))
-                bx += wid + 10
-        for i in range(14 if row == 0 else 10):
-            box = (bx, ty + 7, bx + 20, ty + 27)
-            if row == 1 and i == 0:  # Bold toggled on
-                draw.rounded_rectangle((bx - 4, ty + 4, bx + 24, ty + 30), radius=4, fill=rgb("surface_bg"), outline=rgb("accent"))
-                draw.text((bx + 4, ty + 8), "B", font=ui_bold, fill=rgb("foreground"))
-            elif row == 1 and i in (1, 2):
-                draw.text((bx + 5, ty + 8), "IU"[i - 1], font=ui, fill=rgb("foreground"))
-            else:
-                key = ("accent", "foreground", "foreground", "green", "foreground", "red")[i % 6] if row == 0 else "foreground"
-                draw.rounded_rectangle(box, radius=3, outline=rgb(key), width=2)
-            bx += 32
-            if i in (3, 7, 10):
-                draw.line((bx - 6, ty + 8, bx - 6, ty + 26), fill=rgb("border"))
-                bx += 6
+    # Standard toolbar: icon row with a few dropdown arrows and separators
+    ty = y0 + menu_h
+    bx = x0 + 10
+    for i in range(24):
+        _icon(draw, bx, ty + 8, i, st["fg"])
+        bx += 24
+        if i in (2, 5, 9, 13, 18):
+            draw.polygon([(bx - 2, ty + 16), (bx + 4, ty + 16), (bx + 1, ty + 19)], fill=st["fg"])
+            bx += 10
+        if bx > x1 - 40:
+            break
 
-    # Sidebar deck (right) with tab bar
-    body_top = tb_top + 2 * tb_h
-    status_h = 26
+    # Formatting toolbar: style, font and size boxes, then B I U S, colors, alignment
+    ty2 = ty + 38
+    bx = x0 + 6
+    for label, wid in (("Default Paragraph Styl", 200), (None, 54), ("Liberation Serif", 210), ("12 pt", 92)):
+        if label is None:
+            _icon(draw, bx + 4, ty2 + 9, 0, st["fg"])
+            _icon(draw, bx + 30, ty2 + 9, 5, st["fg"])
+            bx += wid
+            continue
+        draw.rounded_rectangle((bx, ty2 + 4, bx + wid, ty2 + 32), radius=5, fill=st["field"], outline=st["field_edge"])
+        draw.text((bx + 8, ty2 + 10), label, font=ui, fill=st["fg"])
+        draw.line((bx + wid - 30, ty2 + 6, bx + wid - 30, ty2 + 30), fill=st["field_edge"])
+        draw.polygon([(bx + wid - 20, ty2 + 16), (bx + wid - 10, ty2 + 16), (bx + wid - 15, ty2 + 21)], fill=st["fg"])
+        bx += wid + 8
+    bx += 6
+    for glyph, font in (("B", ui_bold), ("I", try_font(18, serif=True, bold=True)), ("U", ui), ("S", ui)):
+        draw.text((bx, ty2 + 8), glyph, font=font, fill=st["fg"])
+        if glyph == "U":
+            draw.line((bx, ty2 + 27, bx + 11, ty2 + 27), fill=st["fg"])
+        if glyph == "S":
+            draw.line((bx - 1, ty2 + 18, bx + 12, ty2 + 18), fill=st["fg"], width=2)
+        bx += 30
+    bx += 8
+    draw.text((bx, ty2 + 6), "A", font=ui_bold, fill=st["fg"])
+    draw.rectangle((bx - 1, ty2 + 26, bx + 13, ty2 + 29), fill=st["font_red"])
+    bx += 40
+    draw.line((bx + 2, ty2 + 22, bx + 12, ty2 + 8), fill=st["fg"], width=3)
+    draw.rectangle((bx - 1, ty2 + 26, bx + 15, ty2 + 29), fill=st["mark_yellow"])
+    bx += 44
+    for i in range(4):
+        for dy, ln in ((9, 16), (14, 11), (19, 16), (24, 11)):
+            off = {0: 0, 1: (16 - ln) // 2, 2: 16 - ln, 3: 0}[i] if ln == 11 else 0
+            draw.line((bx + off, ty2 + dy, bx + off + (16 if i == 3 else ln), ty2 + dy), fill=st["fg"], width=2)
+        bx += 32
+        if bx > x1 - 70:
+            break
+
+    # Sidebar tab bar (collapsed, as a fresh profile opens)
+    body_top = ty2 + 38
+    status_h = 24
     body_bottom = y1 - status_h
-    tabs_w = 36
-    deck_w = 210
+    tabs_w = 56
     tabs = (x1 - tabs_w, body_top, x1 - 1, body_bottom)
-    deck = (tabs[0] - deck_w, body_top, tabs[0] - 1, body_bottom)
-    draw.rectangle(tabs, fill=rgb("window_bg"))
-    draw.line((tabs[0], body_top, tabs[0], body_bottom), fill=rgb("border"))
-    for i in range(5):
-        cy = body_top + 14 + i * 38
+    draw.rectangle(tabs, fill=st["bar"])
+    for i in range(10):
+        cy = body_top + 12 + i * 42
+        if cy > body_bottom - 30:
+            break
         if i == 0:
-            draw.rounded_rectangle((tabs[0] + 5, cy - 4, tabs[2] - 5, cy + 26), radius=4, fill=rgb("selection"))
-        draw.rounded_rectangle((tabs[0] + 11, cy + 2, tabs[2] - 11, cy + 20), radius=3, outline=rgb("foreground"), width=2)
-    draw.rectangle(deck, fill=rgb("window_bg"))
-    draw.line((deck[0], body_top, deck[0], body_bottom), fill=rgb("border"))
-    dy = body_top + 12
-    draw.text((deck[0] + 12, dy), "Properties", font=ui_bold, fill=rgb("foreground"))
-    dy += 34
-    for section, fields in (("Character", ("Liberation Serif", "12 pt")), ("Paragraph", ("Spacing", "Indent"))):
-        _chevron(draw, deck[0] + 14, dy + 6, rgb("foreground"), open_=True)
-        draw.text((deck[0] + 28, dy), section, font=ui, fill=rgb("foreground"))
-        dy += 26
-        for f in fields:
-            draw.rounded_rectangle((deck[0] + 14, dy, deck[2] - 14, dy + 24), radius=4, fill=rgb("view_bg"), outline=rgb("border"))
-            draw.text((deck[0] + 22, dy + 4), f, font=ui_sm, fill=rgb("foreground"))
-            dy += 32
-        dy += 10
-    _chevron(draw, deck[0] + 14, dy + 6, rgb("dark_foreground"), open_=False)
-    draw.text((deck[0] + 28, dy), "Page", font=ui, fill=rgb("dark_foreground"))
+            for dy in (0, 6, 12):
+                draw.line((tabs[0] + 19, cy + 4 + dy, tabs[0] + 37, cy + 4 + dy), fill=st["fg"], width=2)
+        else:
+            _icon(draw, tabs[0] + 19, cy + 2, i + 2, st["fg"])
+    deck = (tabs[0], body_top, tabs[2], body_bottom)
 
-    # Document area: ruler + application background + page
+    # Document area: application background (theme), ruler, page
     doc = (x0 + 1, body_top, deck[0] - 1, body_bottom)
+    draw.rectangle(doc, fill=rgb("darker_background"))  # AppBackground
     ruler_h = 22
-    draw.rectangle((doc[0], doc[1], doc[2], doc[1] + ruler_h), fill=rgb("window_bg"))
-    draw.line((doc[0], doc[1] + ruler_h, doc[2], doc[1] + ruler_h), fill=rgb("border"))
-    area = (doc[0], doc[1] + ruler_h + 1, doc[2], doc[3])
-    draw.rectangle(area, fill=rgb("darker_background"))  # AppBackground
-
-    page_w = min(720, area[2] - area[0] - 60)
+    area = (doc[0], doc[1] + ruler_h, doc[2], doc[3])
+    page_w = min(760, area[2] - area[0] - 80)
     px0 = (area[0] + area[2]) // 2 - page_w // 2
     px1 = px0 + page_w
-    py0 = area[1] + 22
-    # Ruler: white-ish strip over the page width, tick marks
-    draw.rectangle((px0, doc[1] + 4, px1, doc[1] + ruler_h - 4), fill=rgb("view_bg"))
-    for t in range(px0 + 60, px1 - 50, 19):
-        draw.line((t, doc[1] + 14, t, doc[1] + ruler_h - 5), fill=rgb("dark_foreground"))
-    draw.rectangle((px0, py0, px1, area[3] + 1), fill=rgb("background"), outline=rgb("lighter_background"))
+    py0 = area[1] + 18
+    # Ruler: stock bar over the page width, tick marks, indent marker
+    draw.rectangle((px0, doc[1] + 4, px1, doc[1] + ruler_h - 4), fill=st["bar"], outline=st["dim"])
+    for i, t in enumerate(range(px0 + 8, px1 - 6, 12)):
+        top = doc[1] + (8 if i % 8 == 0 else 11)
+        draw.line((t, top, t, doc[1] + ruler_h - 7), fill=st["tick"] if i % 8 == 0 else st["dim"])
+    draw.polygon([(px0 + 70, doc[1] + 5), (px0 + 80, doc[1] + 5), (px0 + 75, doc[1] + 11)], fill=st["fg"])
+    edge = hex_to_rgb(mix(palette["background"], palette["foreground"], 0.6))
+    draw.rectangle((px0, py0, px1, area[3] + 1), fill=rgb("background"), outline=edge)
 
     margin = 70
     tx0, tx1 = px0 + margin, px1 - margin
-    # Text-boundary corner marks (Dracula screenshot shape)
-    for cx, sx in ((tx0, -1), (tx1, 1)):
-        draw.line((cx, py0 + 40, cx, py0 + 58), fill=rgb("dark_foreground"))
-        draw.line((cx, py0 + 58, cx + 18 * sx, py0 + 58), fill=rgb("dark_foreground"))
-
     ty = py0 + 66
     title_a, title_b = "Omarchy", palette["name"]
     f_title = try_font(38, serif=True, bold=True)
@@ -1027,15 +1061,17 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
     draw.line((tx0, ty + 24, tx0 + lw, ty + 24), fill=rgb("accent"))
 
     # Status bar
-    draw.rectangle((x0 + 1, body_bottom, x1 - 1, y1 - 1), fill=rgb("headerbar_bg"))
-    draw.line((x0 + 1, body_bottom, x1 - 1, body_bottom), fill=rgb("border"))
-    draw.text((x0 + 14, body_bottom + 5), "Page 1 of 1    182 words, 1,004 characters    Default Page Style    English (USA)",
-              font=ui_sm, fill=rgb("foreground"))
+    draw.rectangle((x0 + 1, body_bottom, x1 - 1, y1 - 1), fill=st["bar"])
+    sx = x0 + 34
+    _icon(draw, x0 + 8, body_bottom + 4, 0, st["fg"])
+    for label, gap in (("Page 1 of 1", 130), ("182 words, 1,004 characters", 260), ("Default Page Style", 210), ("English (USA)", 0)):
+        draw.text((sx, body_bottom + 4), label, font=ui_sm, fill=st["fg"])
+        sx += gap
     zoom = "100%"
-    draw.text((x1 - 14 - draw.textlength(zoom, font=ui_sm), body_bottom + 5), zoom, font=ui_sm, fill=rgb("foreground"))
-    zx = x1 - 200
-    draw.line((zx, body_bottom + 13, zx + 120, body_bottom + 13), fill=rgb("dark_foreground"), width=2)
-    draw.rectangle((zx + 56, body_bottom + 7, zx + 64, body_bottom + 19), fill=rgb("accent"))
+    draw.text((x1 - 12 - draw.textlength(zoom, font=ui_sm), body_bottom + 4), zoom, font=ui_sm, fill=st["fg"])
+    zx = x1 - 190
+    draw.line((zx, body_bottom + 12, zx + 120, body_bottom + 12), fill=st["dim"], width=2)
+    draw.ellipse((zx + 54, body_bottom + 6, zx + 66, body_bottom + 18), fill=st["fg"])
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     img.save(dest, format="PNG", compress_level=3)

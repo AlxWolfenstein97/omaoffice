@@ -1,19 +1,18 @@
 # OmaOffice
 
 **Omarchy themes your desktop. OmaOffice carries the same palette into
-LibreOffice: the page you write on, the background around it, the toolbars and
-dialogs. It is a Catppuccin-shaped extender: Catppuccin's official LibreOffice
-port decides where every color goes, and your Omarchy theme fills them in.**
+LibreOffice: the page you write on, its text, links and marks, and the
+background around it. It is a Catppuccin-shaped extender: Catppuccin's
+official LibreOffice port decides where every color goes, and your Omarchy
+theme fills them in. The toolbars stay with your GTK theme.**
 
-![OmaOffice on Catppuccin: a real LibreOffice Writer window in the Tabbed layout](preview.png)
+![OmaOffice on Hackerman: a live LibreOffice Writer window, OmaOffice alone on stock Omarchy](preview.png)
 
 Stock Omarchy leaves LibreOffice on its defaults, with a white page in every
 theme. OmaOffice closes that gap
 with a picker of mock Writer windows, one per installed theme, and an apply
 step that writes what LibreOffice understands. Pick once, or let
 `omarchy theme set` keep LibreOffice in step after that.
-
-![Appearance → Extenders → LibreOffice mockup for Hackerman](mockup.png)
 
 ## Catppuccin-shaped
 
@@ -27,11 +26,23 @@ with every installed theme: stock, your own, and third-party.
 | Page, text, links, spelling, field shading, Calc grid, Basic and SQL syntax | [catppuccin/libreoffice](https://github.com/catppuccin/libreoffice), role for role. `tests/catppuccin_parity.py` feeds Catppuccin's own Mocha and Latte palettes in and compares all 92 values with the files Catppuccin ships. |
 | Menus, toolbars, sidebar, dialogs, buttons | Left to your desktop. LibreOffice stays on the GTK backend Omarchy ships, so the GTK theme draws its chrome: [Chroma](https://github.com/AlxWolfenstein97/chroma) when installed (theme colors, theme red on "Don't Save"), stock Adwaita otherwise. OmaOffice never swaps the backend unless you ask. |
 | Color picker palette | An "omarchy" palette with the theme's colors, the way the Catppuccin and Dracula ports ship one. |
-| Picker mockups | Laid out like Dracula's LibreOffice screenshot: a themed page with a two-color title, byline, colored lead-in and a red closing line, inside Writer chrome. Illustrations, not captures. |
+| Picker mockups | Writer the way a new user sees it with OmaOffice alone: stock Omarchy toolbars, the theme on the page. The page text is laid out like Dracula's LibreOffice screenshot: two-color title, byline, colored lead-in, spelling mark, red closing line, link. Illustrations, not captures. |
 
 Where Catppuccin's layout no longer matches LibreOffice, OmaOffice adapts it
 and the test lists why. Two roles use Catppuccin's mauve, and Omarchy has a
 single magenta slot. Two others are gone from LibreOffice 26.8.
+
+## Mockups: the plain path
+
+The picker shows what OmaOffice does on its own. The toolbars stay the
+Adwaita-dark grey Omarchy ships for LibreOffice, light themes included, and
+the page and the area around it wear the theme. With
+[Chroma](https://github.com/AlxWolfenstein97/chroma) installed the toolbars
+follow the theme too; the mockups don't assume it.
+
+| Live Writer on Hackerman (OmaOffice only, default layout) | Picker mockup, drawn from `colors.toml` |
+|---|---|
+| ![Live LibreOffice Writer on Hackerman](preview.png) | ![Appearance → Extenders → LibreOffice mockup for Hackerman](mockup.png) |
 
 ## What you get
 
