@@ -269,16 +269,12 @@ def palette_from_theme(slug: str) -> dict[str, Any]:
         "orange": col(accent, "orange", "yellow"),
     }
 
-    # UI surfaces: Chroma's GTK mapping, so LibreOffice sits with GTK apps.
-    if dark:
-        window_bg = t["background"]
-        view_bg = t["dark_background"]
-        surface_bg = t["lighter_background"]
-    else:
-        window_bg = t["dark_background"]
-        view_bg = t["background"]
-        surface_bg = t["background"]
-    headerbar_bg = t["darker_background"]
+    # UI surfaces: Omarchy's own layout (qtengine.colors.tpl), which Chroma
+    # follows too: chrome on dark_background, content on background.
+    window_bg = t["dark_background"]
+    view_bg = t["background"]
+    surface_bg = t["background"]
+    headerbar_bg = t["dark_background"]
     border = mix(window_bg, foreground, 0.18 if dark else 0.22)
     ink = [t["background"], t["foreground"]]
     # The open menubar item sits on the menubar; light palettes often put
@@ -833,7 +829,7 @@ def try_font(size: int, serif: bool = False, bold: bool = False):
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 SAFE_Y = 40
-MOCKUP_LAYOUT_VERSION = "3"
+MOCKUP_LAYOUT_VERSION = "4"
 
 # Dracula's LibreOffice screenshot is the shape: a dark page on the darker
 # application background, a two-color title, a right-aligned byline, a colored
