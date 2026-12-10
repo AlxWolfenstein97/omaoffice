@@ -69,6 +69,8 @@ grep -q 'oor:name="UseOnlyWhiteDocBackground" oor:op="fuse"><value>false<' "$xcu
 grep -q '<node oor:name="MenuHighlightTextColor"><prop oor:name="Color" oor:op="fuse"><value>722456<' "$xcu" \
   && pass "dark ink on loud accent" || bad "dark ink on loud accent"
 [[ -f $tmp/flatpak-profile/registrymodifications.xcu ]] && pass "empty profile seeded" || bad "empty profile seeded"
+grep -q 'NotebookbarColorTransparency" oor:op="fuse"><value>255<' "$xcu" \
+  && pass "Tabbed UI keeps theme color" || bad "Tabbed UI keeps theme color"
 grep -q 'draw:color="#ff3d9a"' "$tmp/profile/config/omarchy.soc" && pass "palette .soc" || bad "palette .soc"
 
 "$here/bin/omaoffice" sync --quiet
@@ -105,6 +107,14 @@ if [[ -f $real_omarchy/themes/catppuccin/colors.toml ]]; then
     pass "${out##*$'\n'}"
   else
     bad "catppuccin parity: $out"
+  fi
+fi
+
+if [[ -d $real_omarchy/themes ]]; then
+  if out=$(OMARCHY_PATH="$real_omarchy" OMAOFFICE_HOME="$HOME" python3 "$here/tests/lo_gtk_contrast.py" 2>&1); then
+    pass "${out##*$'\n'}"
+  else
+    bad "gtk contrast: $out"
   fi
 fi
 

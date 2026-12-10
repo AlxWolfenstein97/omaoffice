@@ -61,6 +61,26 @@ launch already comes up themed.
   page sits inside Writer chrome with a menubar, toolbars, ruler, sidebar and
   status bar. They are illustrations, not captures.
 
+## Known limits
+
+These come from LibreOffice itself. Fixing them would mean patching
+LibreOffice, so OmaOffice leaves them alone:
+
+- **Not live.** LibreOffice reads its colors only at startup. A theme change
+  lands when you next open LibreOffice, or is queued until you close it.
+- **Red "Don't Save" button.** LibreOffice hardcodes GNOME's destructive red
+  (`#c01c28`, white text, 6.4:1 contrast) in its GTK styling. No setting
+  changes it.
+- **Style previews in the Tabbed UI** ("Default Paragraph Style", "Body Text")
+  are drawn on white paper whatever the theme is.
+- A few other details (menu accelerator text, the checkmark inside a checked
+  box) use fixed colors from LibreOffice's GTK styling. OmaOffice chooses
+  the colors around them so they keep 3:1 contrast.
+  `tests/lo_gtk_contrast.py` checks this for every installed theme.
+
+What OmaOffice does handle: the Tabbed UI's built-in per-app tint (Writer blue,
+Calc green, ...) is switched off, so the ribbon takes the theme's color.
+
 ## Commands
 
 ```bash
