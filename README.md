@@ -17,7 +17,8 @@ For themed toolbars and menus too, install
 [Chroma](https://github.com/AlxWolfenstein97/chroma) as well (or use the
 built-in option under [Toolbars without Chroma](#toolbars-without-chroma)).
 
-Then add OmaOffice by pasting this into a terminal:
+Then add OmaOffice. It's on the [Omarchy plugin marketplace](https://plugins.omarchy.org/plugin.html?id=io.github.alxwolfenstein97.omaoffice).
+Paste this into a terminal:
 
 ```bash
 omarchy plugin add https://github.com/AlxWolfenstein97/omaoffice.git --enable
