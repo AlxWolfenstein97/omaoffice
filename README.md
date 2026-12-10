@@ -72,6 +72,9 @@ LibreOffice 26.8.
 - **Theme mixing.** Pick a different theme than the desktop's and LibreOffice
   keeps it through desktop theme switches. Pick the desktop's own theme, or
   run `omaoffice follow`, and it follows the desktop again.
+- **A matching color palette.** LibreOffice's color pickers get an Omarchy
+  palette (`omarchy.soc`) shaped like Catppuccin's, so text and fill colors
+  come from the theme too.
 - **The Tabbed layout** keeps the theme. LibreOffice normally tints it with a
   fixed color per app: blue for Writer, green for Calc.
 - **Safe with LibreOffice open.** LibreOffice rewrites its settings when it
@@ -97,7 +100,8 @@ put back what you agreed to.
 1. On a theme change (hook) or a pick (menu), `omaoffice set` writes an
    `Omarchy` color scheme into LibreOffice's settings file
    (`registrymodifications.xcu`, in every native and Flatpak profile), selects
-   it, and drops the Tabbed tint. It edits only its own entries.
+   it, drops the Tabbed tint, and writes the `omarchy.soc` palette next to it.
+   It edits only its own entries.
 2. If LibreOffice is open, the theme is queued and applied when it closes.
 
 ```sh
