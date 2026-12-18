@@ -339,5 +339,12 @@ if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin enable "$plugin_id" >/dev/null 2>&1 || true
 fi
 
-note "done — Appearance > Extenders > Office, or '$here/bin/omaoffice switcher'"
+# The command on your PATH, as the README uses it. A omaoffice link that isn't
+# ours is left alone.
+mkdir -p "$HOME/.local/bin"
+if [[ ! -e $HOME/.local/bin/omaoffice || $(readlink "$HOME/.local/bin/omaoffice") == "$here/bin/omaoffice" ]]; then
+  ln -sfn "$here/bin/omaoffice" "$HOME/.local/bin/omaoffice"
+fi
+
+note "done — Appearance > Extenders > Office, or 'omaoffice switcher'"
 exit 0

@@ -114,6 +114,8 @@ longer story of the family.
 
 ### What it writes
 
+- **A link to `omaoffice`** in `~/.local/bin`, so the commands below work as
+  written. Uninstall removes it.
 - **An `Omarchy` color scheme** in LibreOffice's settings file,
   `registrymodifications.xcu`, in every LibreOffice profile it finds (the
   normal one and Flatpak's). It selects that scheme and sets
