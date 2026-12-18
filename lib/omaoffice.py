@@ -890,13 +890,6 @@ def _wrap(draw, text: str, font, width: int, first_indent: int = 0) -> list[tupl
     return lines
 
 
-def _chevron(draw, x: int, y: int, fill, *, open_: bool) -> None:
-    if open_:
-        draw.polygon([(x, y), (x + 10, y), (x + 5, y + 6)], fill=fill)
-    else:
-        draw.polygon([(x + 2, y - 2), (x + 8, y + 3), (x + 2, y + 8)], fill=fill)
-
-
 # Stock LibreOffice chrome on Omarchy: the GTK backend under the Adwaita-dark
 # theme Omarchy ships (also on light themes). Sampled from a real Writer
 # window; OmaOffice leaves this alone, so the mockup draws it as-is.
