@@ -5,7 +5,7 @@ import Quickshell.Io
 //
 // Theme generation lives in bin/omaoffice; the theme-set hook keeps LibreOffice in step
 // with Omarchy. This component only re-runs the installer at shell start so the
-// Appearance > Extenders > LibreOffice menu entry and theme-set hook come back after a refresh.
+// Appearance > Extenders > Office menu entry and theme-set hook come back after a refresh.
 Item {
     id: root
 
