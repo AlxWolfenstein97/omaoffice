@@ -6,6 +6,8 @@ spreadsheet grid and the color pickers. Pair it with
 [Chroma](https://github.com/AlxWolfenstein97/chroma) and the toolbars follow
 too.**
 
+Catppuccin-inspired: the colors follow [Catppuccin's LibreOffice port](https://github.com/catppuccin/libreoffice), and it works with every Omarchy theme.
+
 ![OmaOffice on Hackerman, live: with Chroma top left, OmaOffice alone bottom right](preview.png)
 
 ## Install

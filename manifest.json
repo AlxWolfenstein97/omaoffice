@@ -5,7 +5,7 @@
   "version": "1.0.10",
   "author": "AlxWolfenstein97",
   "license": "MIT",
-  "description": "Appearance → Extenders → Office: document colors from colors.toml; the toolbars match through Chroma or a built-in opt-in.",
+  "description": "Appearance → Extenders → Office: Catppuccin-inspired LibreOffice document colors that work with every Omarchy theme; toolbars through Chroma or a built-in opt-in.",
   "homepage": "https://github.com/AlxWolfenstein97/omaoffice",
   "repository": "https://github.com/AlxWolfenstein97/omaoffice",
   "kinds": [
