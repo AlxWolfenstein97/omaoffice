@@ -13,6 +13,13 @@ bad()  { printf 'FAIL %s\n' "$1"; fail=1; }
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# Stand-ins so the "applies when you close LibreOffice" tests don't put real
+# notifications on the desktop this runs on.
+mkdir -p "$tmp/session-bin"
+for c in omarchy-notification-send notify-send; do
+  printf '#!/bin/sh\nexit 0\n' >"$tmp/session-bin/$c"; chmod +x "$tmp/session-bin/$c"
+done
+export PATH="$tmp/session-bin:$PATH"
 real_omarchy="${OMARCHY_PATH:-/usr/share/omarchy}"
 mkdir -p "$tmp/.config/hypr"
 printf 'require("hypr.autostart")\n' >"$tmp/.config/hypr/hyprland.lua"
