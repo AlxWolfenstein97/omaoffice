@@ -574,6 +574,96 @@ def owned_items(palette: dict[str, Any]) -> list[str]:
     ]
 
 
+def live_payload(palette: dict[str, Any]) -> dict[str, Any]:
+    """owned_items() for the live extension: the same values, typed for
+    LibreOffice's configuration API (extension/omaoffice_live.py)."""
+    roles: dict[str, dict[str, Any]] = {}
+    for role, key, visible in DOC_ROLES:
+        roles[role] = {"Color": lo_int(palette[key])}
+        if visible is not None:
+            roles[role]["IsVisible"] = visible
+    for role, key in UI_ROLES:
+        roles[role] = {"Color": lo_int(palette[key])}
+    theme = THEME_ENABLED if chrome_mode() == "libreoffice" else THEME_DISABLED
+    return {
+        "scheme_path": SCHEME_PATH,
+        "scheme_name": SCHEME_NAME,
+        "roles": roles,
+        "props": [
+            [CURRENT_PATH, "CurrentColorScheme", "string", SCHEME_NAME],
+            [APPEARANCE_PATH, "LibreOfficeTheme", "short", theme],
+            [APPEARANCE_PATH, "ApplicationAppearance", "short", appearance_for(palette)],
+            [APPEARANCE_PATH, "UseOnlyWhiteDocBackground", "boolean", False],
+            [MISC_PATH, "NotebookbarColorTransparency", "long", 255],
+        ],
+    }
+
+
+LIVE_ID = "io.github.alxwolfenstein97.omaoffice.live"
+
+
+def live_oxt() -> Path:
+    """Zip extension/ into the cache as the .oxt unopkg installs."""
+    import zipfile
+    src = plugin_dir() / "extension"
+    out = paths()["cache"] / "omaoffice-live.oxt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(src.rglob("*")):
+            if f.is_file() and "__pycache__" not in f.parts:
+                z.write(f, f.relative_to(src).as_posix())
+    return out
+
+
+def live_install(*, quiet: bool = False) -> bool:
+    """Register the live extension with LibreOffice (user scope). unopkg
+    can't while LibreOffice runs, so the close-waiter retries then."""
+    unopkg = shutil.which("unopkg")
+    if not unopkg:
+        return False
+    import hashlib
+    digest = hashlib.sha256()
+    for f in sorted((plugin_dir() / "extension").rglob("*")):
+        if f.is_file() and "__pycache__" not in f.parts:
+            digest.update(f.relative_to(plugin_dir()).as_posix().encode() + f.read_bytes())
+    stamp = paths()["state"] / "live-installed"
+    if stamp.is_file() and stamp.read_text().strip() == digest.hexdigest():
+        return True
+    if libreoffice_running():
+        atomic_write(paths()["state"] / "live-pending", "install\n")
+        spawn_waiter()
+        if not quiet:
+            note("live colors: added when LibreOffice closes")
+        return False
+    r = subprocess.run([unopkg, "add", "--force", "--suppress-license", str(live_oxt())],
+                       capture_output=True, text=True, timeout=120)
+    (paths()["state"] / "live-pending").unlink(missing_ok=True)
+    if r.returncode == 0:
+        atomic_write(stamp, digest.hexdigest() + "\n")
+    if not quiet:
+        note("live colors: extension added to LibreOffice" if r.returncode == 0
+             else f"live colors: unopkg failed: {(r.stderr or r.stdout).strip()[-200:]}")
+    return r.returncode == 0
+
+
+def live_remove() -> bool:
+    unopkg = shutil.which("unopkg")
+    if not unopkg or libreoffice_running():
+        return False
+    r = subprocess.run([unopkg, "remove", LIVE_ID], capture_output=True, text=True, timeout=120)
+    for name in ("live.json", "live.alive", "live.error", "live-pending", "live-installed"):
+        (paths()["state"] / name).unlink(missing_ok=True)
+    return r.returncode == 0 or "no such" in (r.stderr + r.stdout).lower()
+
+
+def live_extension_running() -> bool:
+    """The extension touches live.alive every second while LibreOffice runs."""
+    try:
+        return time.time() - (paths()["state"] / "live.alive").stat().st_mtime < 5
+    except OSError:
+        return False
+
+
 # --------------------------------------------------------------------------- xcu editing
 
 
@@ -754,8 +844,15 @@ def set_theme(slug: str, *, quiet: bool = False) -> int:
     ensure_chrome_env()
 
     if libreoffice_running():
+        # The settings file still gets written on exit (LibreOffice rewrites
+        # it when it quits); the live extension repaints open windows now.
         atomic_write(state / "pending", slug + "\n")
         spawn_waiter()
+        if live_extension_running():
+            atomic_write(state / "live.json", json.dumps(live_payload(palette_from_theme(slug))))
+            if not quiet:
+                note(f"LibreOffice is open — {pretty_name(slug)} applied live")
+            return 0
         notify("OmaOffice", f"{pretty_name(slug)} applies when you close LibreOffice.")
         if not quiet:
             note("LibreOffice is open — the theme applies as soon as every LibreOffice window is closed")
@@ -784,6 +881,8 @@ def cmd_apply_when_closed(_: argparse.Namespace) -> int:
                 return 1
             time.sleep(2)
         time.sleep(1)  # let LibreOffice finish flushing its profile
+        if (state / "live-pending").is_file():
+            live_install(quiet=True)
         pending = state / "pending"
         if not pending.is_file():
             return 0
@@ -1403,6 +1502,9 @@ def build_parser() -> argparse.ArgumentParser:
     chrome.add_argument("--quiet", action="store_true")
     chrome.set_defaults(func=cmd_chrome)
     sub.add_parser("apply-when-closed", help=argparse.SUPPRESS).set_defaults(func=cmd_apply_when_closed)
+    live = sub.add_parser("live", help="Add or remove the extension that repaints open LibreOffice windows")
+    live.add_argument("action", choices=["install", "remove"])
+    live.set_defaults(func=lambda a: 0 if (live_install() if a.action == "install" else live_remove()) else 1)
     sub.add_parser("switcher", help="Open the mockup picker and print the selected slug").set_defaults(func=cmd_switcher)
     sub.add_parser("install-menu", help="Add Appearance > Extenders > Office").set_defaults(func=cmd_install_menu)
     sub.add_parser("uninstall-menu", help="Remove the Appearance > Extenders > Office entry").set_defaults(func=cmd_uninstall_menu)

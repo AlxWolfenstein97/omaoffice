@@ -146,6 +146,12 @@ cp "$stock/fixture/colors.toml" "$stock/arm-only/"
 printf 'anduril,bluechip\n' >"$stock/arm-only/hardware"
 grep -qx 'arm-only' <<<"$("$here/bin/omaoffice" list)" && bad "stock hardware theme hidden" || pass "stock hardware theme hidden"
 
+if out=$(python3 "$here/tests/live_parity.py" 2>&1); then
+  pass "${out##*$'\n'}"
+else
+  bad "live parity: $out"
+fi
+
 if out=$(python3 "$here/tests/catppuccin_parity.py" 2>&1); then
   pass "${out##*$'\n'}"
 else

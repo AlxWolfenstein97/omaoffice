@@ -339,6 +339,10 @@ if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin enable "$plugin_id" >/dev/null 2>&1 || true
 fi
 
+# The extension that repaints open LibreOffice windows on a theme switch.
+# Quick no-op when it's already the current one.
+"$here/bin/omaoffice" live install >/dev/null 2>&1 || true
+
 # The command on your PATH, as the README uses it. A omaoffice link that isn't
 # ours is left alone.
 mkdir -p "$HOME/.local/bin"

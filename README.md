@@ -33,9 +33,8 @@ offers to install that too. Add `--yes` to answer yes to everything.
 
 ## Use it
 
-- **Switch themes as usual,** then open LibreOffice. LibreOffice only reads
-  its colors when it starts, so if it was open, the new theme lands as soon as
-  you close the last LibreOffice window.
+- **Switch themes as usual.** Open LibreOffice windows repaint right away,
+  page and toolbars, through a small LibreOffice extension OmaOffice adds.
 - **Pick a look by hand** in **Appearance > Extenders > Office**. It's
   the same image picker as Theme and Background, with one picture per
   installed theme.
@@ -125,10 +124,19 @@ longer story of the family.
 - **A color palette**, `omarchy.soc`, next to it in each profile.
 - **A new profile**, `~/.config/libreoffice/4/user`, if LibreOffice has never
   run, so the first launch is themed.
-- **While LibreOffice is open**, nothing is written: the theme is queued in
-  `~/.local/state/omarchy/omaoffice/pending`, and one waiting process applies
-  it after the last LibreOffice window closes, because LibreOffice rewrites
-  its settings file on exit.
+- **A LibreOffice extension, "OmaOffice live colors"** (`extension/`,
+  added with `unopkg` to your user profile, and removed by the uninstaller).
+  It starts with LibreOffice and watches
+  `~/.local/state/omarchy/omaoffice/live.json`. When you switch themes with
+  LibreOffice open, OmaOffice writes the same values there and the extension
+  sets them through LibreOffice's settings, the way Tools > Options does, so
+  open windows repaint. It also makes LibreOffice pick its icon set again,
+  which it otherwise keeps from the old theme until a restart.
+- **While LibreOffice is open**, the settings file isn't edited directly,
+  because LibreOffice rewrites it on exit. The theme is also queued in
+  `~/.local/state/omarchy/omaoffice/pending`, and one waiting process writes
+  it after the last window closes: that keeps a LibreOffice without the
+  extension (Flatpak's, for one) in step at its next start.
 - **Only with `omaoffice chrome qt`:** `SAL_USE_VCLPLUGIN=qt6` (read only by
   LibreOffice) in a generated `~/.config/hypr/omaoffice-envs.lua` and in
   `environment.d`, the same way OmaCursor sets its pointer.
@@ -205,6 +213,7 @@ omaoffice follow                   # stop pinning, follow the desktop
 omaoffice sync                     # apply the pin, or the desktop's theme
 omaoffice restore                  # take it all out, put back your settings
 omaoffice chrome [gtk|qt|libreoffice]
+omaoffice live install|remove      # the extension that repaints open windows
 omaoffice preview [theme]          # draw the pictures
 omaoffice switcher                 # open the picker, print the chosen theme
 omaoffice current                  # the theme last applied
@@ -212,7 +221,8 @@ bash ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice/check.sh
 ```
 
 `check.sh` runs in a throwaway profile, never yours: apply, re-apply, the
-queue while LibreOffice is open, restore, the `chrome` options, Catppuccin
+queue while LibreOffice is open, the live extension setting exactly what the
+settings file gets, restore, the `chrome` options, Catppuccin
 parity and contrast across every stock theme.
 
 ### Credits

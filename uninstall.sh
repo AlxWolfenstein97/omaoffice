@@ -110,6 +110,9 @@ note "removed theme-set hook"
 # Take the Omarchy scheme back out of every LibreOffice profile and put back
 # the scheme / theming values that were there before OmaOffice. LibreOffice
 # rewrites its settings on exit, so it has to be closed for this to stick.
+"$here/bin/omaoffice" live remove >/dev/null 2>&1 \
+  && note "removed the live colors extension" \
+  || note "live colors extension left in LibreOffice — close it, then run: unopkg remove io.github.alxwolfenstein97.omaoffice.live"
 restored=0
 if "$here/bin/omaoffice" restore; then
   restored=1
