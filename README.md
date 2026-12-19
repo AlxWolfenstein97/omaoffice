@@ -94,19 +94,28 @@ option if you turned it on. LibreOffice stays installed.
 
 - **Style previews in the Tabbed layout** ("Default Paragraph Style", "Body
   Text") are always drawn on white paper. That's LibreOffice.
-- **Flatpak LibreOffice** gets the page colors, but not `chrome qt`: Flatpak
-  apps don't see your session's settings.
+- **LibreOffice from Flathub** works too, beside or instead of the one
+  Omarchy ships: it gets the page colors at its next start. Open windows don't
+  repaint live, because the live extension goes into the regular LibreOffice,
+  and `chrome qt` doesn't reach it: Flatpak apps don't see your session's
+  settings.
 
 ## Siblings
 
-Same idea for other apps: [OmaHud](https://github.com/AlxWolfenstein97/omahud),
-[OmaOBS](https://github.com/AlxWolfenstein97/omaobs),
-[OmaCursor](https://github.com/AlxWolfenstein97/omacursor),
-[OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
-[OmaVT](https://github.com/AlxWolfenstein97/omavt),
-[OmaWeb](https://github.com/AlxWolfenstein97/omaweb) and
-[Chroma](https://github.com/AlxWolfenstein97/chroma). Chroma's README tells the
-longer story of the family.
+Same idea for other parts of the desktop, one plugin each:
+[Chroma](https://github.com/AlxWolfenstein97/chroma) (GTK apps, matched to
+Qt), [OmaBoot](https://github.com/AlxWolfenstein97/omaboot) (the Limine boot
+menu), [OmaVT](https://github.com/AlxWolfenstein97/omavt) (the text console),
+[OmaOBS](https://github.com/AlxWolfenstein97/omaobs) (OBS Studio),
+[OmaHud](https://github.com/AlxWolfenstein97/omahud) (MangoHud),
+[OmaCursor](https://github.com/AlxWolfenstein97/omacursor) (the mouse
+pointer), [OmaWeb](https://github.com/AlxWolfenstein97/omaweb) (websites),
+[OmaSteam](https://github.com/AlxWolfenstein97/omasteam) (Steam) and
+[OmaChat](https://github.com/AlxWolfenstein97/omachat) (Discord).
+[OmaMenu](https://github.com/AlxWolfenstein97/omamenu) makes long names in the
+Omarchy menu scroll. None of them needs another. [Chroma's
+README](https://github.com/AlxWolfenstein97/chroma#why-these-plugins-exist-no-reason-left-for-gray)
+tells the longer story.
 
 <details>
 <summary><strong>How it works</strong> (for marketplace review and the curious)</summary>
