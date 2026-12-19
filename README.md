@@ -92,6 +92,9 @@ option if you turned it on. LibreOffice stays installed.
 
 ## Good to know
 
+- **Updating:** `omarchy plugin update` brings the newest version;
+  `omarchy update` doesn't update plugins. There's nothing to run after:
+  the shell reloads its plugins and OmaOffice picks up from there.
 - **Style previews in the Tabbed layout** ("Default Paragraph Style", "Body
   Text") are always drawn on white paper. That's LibreOffice.
 - **LibreOffice from Flathub** works too, beside or instead of the one
