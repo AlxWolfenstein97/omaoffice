@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.alxwolfenstein97.omaoffice",
   "name": "OmaOffice",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "author": "AlxWolfenstein97",
   "license": "MIT",
   "description": "Appearance → Extenders → Office: Catppuccin-inspired LibreOffice document colors that work with every Omarchy theme; toolbars through Chroma or a built-in opt-in.",
