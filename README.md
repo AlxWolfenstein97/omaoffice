@@ -241,6 +241,8 @@ queue while LibreOffice is open, the live extension setting exactly what the
 settings file gets, restore, the `chrome` options, Catppuccin
 parity and contrast across every stock theme.
 
+A weekly job also compares the Catppuccin files those checks use with Catppuccin's current LibreOffice port (`tests/upstream.txt`), so a change on their side shows up on its own.
+
 ### Credits
 
 - [catppuccin/libreoffice](https://github.com/catppuccin/libreoffice): the
