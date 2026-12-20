@@ -39,7 +39,8 @@ offers to install that too. Add `--yes` to answer yes to everything.
   the same image picker as Theme and Background, with one picture per
   installed theme.
 - **Mix themes.** Pick a different theme there than your desktop's, and
-  LibreOffice keeps it when you change the desktop theme. Pick your desktop's
+  LibreOffice keeps it when you change the desktop theme: a light theme for
+  writing on paper-white pages, say, while your desktop stays dark. Pick your desktop's
   own theme again, or run `omaoffice follow`, to follow it once more.
 - **Use the theme's colors in documents.** The color pickers for text and
   fill get an "omarchy" palette with the theme's red, orange, yellow, green,
