@@ -148,6 +148,17 @@ sed -i 's|<value>Dracula</value>|<value>Nord</value>|' "$xcu"
 grep -q 'oor:name="Omarchy"' "$xcu" && pass "follow turns it on again" || bad "follow left it off"
 "$here/bin/omaoffice" restore 2>/dev/null
 grep -q '<value>Nord</value>' "$xcu" && pass "restore puts back the scheme you had last" || bad "restore put back an old scheme"
+"$here/bin/omaoffice" restore 2>/dev/null
+grep -q '<value>Nord</value>' "$xcu" && pass "a second restore changes nothing" || bad "a second restore lost your scheme"
+raced=0
+for _ in {1..6}; do
+  "$here/bin/omaoffice" follow --quiet
+  "$here/bin/omaoffice" restore 2>/dev/null & "$here/bin/omaoffice-sync" --quiet & "$here/bin/omaoffice-sync" --quiet & "$here/bin/omaoffice" restore 2>/dev/null &
+  wait
+  "$here/bin/omaoffice" restore 2>/dev/null
+  grep -q '<value>Nord</value>' "$xcu" && ! grep -q 'oor:name="Omarchy"' "$xcu" || { raced=1; break; }
+done
+(( raced )) && bad "a theme switch during restore lost your settings" || pass "theme switches during restore never cost your settings"
 sed -i 's|<value>Nord</value>|<value>Dracula</value>|' "$xcu"
 
 if "$here/bin/omaoffice" preview fixture >/dev/null 2>&1; then

@@ -742,8 +742,10 @@ def restore_profile(profile: Path) -> bool:
     if not xcu.is_file():
         return False
     content = xcu.read_text(encoding="utf-8")
-    stripped = strip_owned(content)
     saved_file = previous_values_file(profile)
+    if not saved_file.is_file() and not _scheme_re().search(content):
+        return False  # already restored, or never painted: these values are yours
+    stripped = strip_owned(content)
     restore: list[str] = []
     if saved_file.is_file():
         try:
@@ -883,14 +885,18 @@ def cmd_apply_when_closed(_: argparse.Namespace) -> int:
         time.sleep(1)  # let LibreOffice finish flushing its profile
         if (state / "live-pending").is_file():
             live_install(quiet=True)
-        pending = state / "pending"
-        if not pending.is_file():
-            return 0
-        slug = slugify(pending.read_text(encoding="utf-8").strip())
-        pending.unlink(missing_ok=True)
-        if theme_dir(slug) is None:
-            return 1
-        apply_now(slug)
+        return take_turns(apply_pending, _)
+
+
+def apply_pending(_: argparse.Namespace) -> int:
+    pending = paths()["state"] / "pending"
+    if not pending.is_file():
+        return 0
+    slug = slugify(pending.read_text(encoding="utf-8").strip())
+    pending.unlink(missing_ok=True)
+    if theme_dir(slug) is None:
+        return 1
+    apply_now(slug)
     return 0
 
 
@@ -1534,9 +1540,24 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+WRITERS = (cmd_set, cmd_sync, cmd_follow, cmd_restore, cmd_chrome)
+
+
+def take_turns(func, args: argparse.Namespace) -> int:
+    """One paint or restore at a time: a theme switch waits for a running command
+    and sees what it left, never a half-done one."""
+    state = paths()["state"]
+    state.mkdir(parents=True, exist_ok=True)
+    with open(state / "colors.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return int(func(args))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.func in WRITERS:
+            return take_turns(args.func, args)
         return int(args.func(args))
     except BrokenPipeError:
         return 0
