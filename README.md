@@ -130,7 +130,12 @@ README](https://github.com/AlxWolfenstein97/chroma#why-these-plugins-exist-no-re
 tells the longer story.
 
 <details>
-<summary><strong>How it works</strong> (for marketplace review and the curious)</summary>
+<summary><strong>How it works</strong> (for the curious)</summary>
+
+**Not in Omarchy's plugin marketplace,** so it hasn't passed a review there. The
+marketplace's own public security scanner, run on OmaOffice 1.0.21 on 2026-12-31,
+had no findings; as for any plugin with an installer, it asks for a person to
+read the code too. What there is to read is below.
 
 ### What it writes
 
