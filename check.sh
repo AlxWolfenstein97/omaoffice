@@ -27,7 +27,7 @@ mkdir -p "$tmp/themes/fixture" "$tmp/.config/omarchy/themes" "$tmp/.local/state/
   "$tmp/profile" "$tmp/flatpak-profile"
 cat >"$tmp/themes/fixture/colors.toml" <<'TOML'
 mode = "dark"
-accent = "#FF3D9A"
+accent = "#FF3D9A"  # a note after the value
 background = "#0B0618"
 foreground = "#F2E8FF"
 dark_background = "#070412"
