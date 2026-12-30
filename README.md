@@ -85,7 +85,8 @@ Two built-in options change who draws the toolbars:
 
 | You want to | Do this |
 |-------------|---------|
-| Put back your own LibreOffice colors | Close LibreOffice, then run `omaoffice restore` |
+| Put back your own LibreOffice colors | Close LibreOffice, then run `omaoffice restore`. It stays that way through theme switches |
+| Turn OmaOffice back on | Run `omaoffice follow`, or pick a theme in the picker |
 | Remove OmaOffice completely | Close LibreOffice, then run `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaoffice/uninstall.sh --yes` |
 
 Removing it puts back the color settings you had before, and undoes the Qt
@@ -220,6 +221,8 @@ nothing else needs it, then removes the plugin. Without `--yes` it asks about
 the package in the terminal. It leaves a small note at
 `~/.local/state/omarchy/omaoffice/uninstalled` that the next install reads and
 deletes; `wipe-all-family.sh --purge-tombstones` removes the notes too.
+Three tiny files the Extenders plugins share to take turns on the menu
+(`~/.local/state/omarchy/style-extenders/`) stay as well.
 
 `omarchy plugin disable` stops the shell service only: the theme-set hook
 keeps theming LibreOffice until you uninstall.
@@ -229,9 +232,9 @@ keeps theming LibreOffice until you uninstall.
 ```sh
 omaoffice list                     # themes with a colors.toml
 omaoffice set tokyo-night          # apply; pins unless it's the desktop's theme
-omaoffice follow                   # stop pinning, follow the desktop
+omaoffice follow                   # stop pinning, follow the desktop (and on again)
 omaoffice sync                     # apply the pin, or the desktop's theme
-omaoffice restore                  # take it all out, put back your settings
+omaoffice restore                  # off: take it all out, put back your settings
 omaoffice chrome [gtk|qt|libreoffice]
 omaoffice live install|remove      # the extension that repaints open windows
 omaoffice preview [theme]          # draw the pictures

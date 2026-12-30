@@ -1364,7 +1364,19 @@ def cmd_preview(args: argparse.Namespace) -> int:
     return 0
 
 
+def is_off() -> bool:
+    """`omaoffice restore` holds through theme switches, until a theme is picked
+    or `omaoffice follow`."""
+    return (paths()["state"] / "off").is_file()
+
+
+def turn_on() -> None:
+    (paths()["state"] / "off").unlink(missing_ok=True)
+
+
 def cmd_set(args: argparse.Namespace) -> int:
+    if theme_dir(slugify(args.theme)) is not None:
+        turn_on()
     rc = set_theme(args.theme, quiet=args.quiet)
     if rc == 0:
         pinned = omakit.record_pick(paths()["state"], omakit.slugify(args.theme), current_omarchy_slug())
@@ -1375,6 +1387,10 @@ def cmd_set(args: argparse.Namespace) -> int:
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
+    if is_off():
+        if not args.quiet:
+            note("off since `omaoffice restore`; `omaoffice follow` turns it on")
+        return 0
     slug = omakit.sync_slug(paths()["state"], current_omarchy_slug(), lambda s: theme_dir(s) is not None)
     if not slug:
         note("no current Omarchy theme")
@@ -1383,6 +1399,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 
 def cmd_follow(args: argparse.Namespace) -> int:
+    turn_on()
     omakit.clear_pin(paths()["state"])
     if not args.quiet:
         note("following the desktop theme")
@@ -1397,9 +1414,12 @@ def cmd_restore(_: argparse.Namespace) -> int:
     for profile in profile_dirs():
         if restore_profile(profile):
             note(f"restored {profile / 'registrymodifications.xcu'}")
+            # Your values are back in place; turning it on again saves them afresh.
+            previous_values_file(profile).unlink(missing_ok=True)
     (paths()["state"] / "current").unlink(missing_ok=True)
     (paths()["state"] / "pending").unlink(missing_ok=True)
     omakit.clear_pin(paths()["state"])
+    atomic_write(paths()["state"] / "off", "")
     return 0
 
 
@@ -1410,6 +1430,9 @@ def cmd_chrome(args: argparse.Namespace) -> int:
     state = paths()["state"]
     state.mkdir(parents=True, exist_ok=True)
     atomic_write(state / "chrome", args.mode + "\n")
+    if is_off():
+        note("saved; OmaOffice is off since `omaoffice restore`, `omaoffice follow` turns it on")
+        return 0
     slug = current_omaoffice_slug() or current_omarchy_slug()
     return set_theme(slug, quiet=args.quiet) if slug else 0
 

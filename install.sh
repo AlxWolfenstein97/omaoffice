@@ -320,6 +320,8 @@ if (( ! quiet )); then
 fi
 
 # ----------------------------------------------------------- initial apply/sync
+# Running the installer yourself turns it on again after `omaoffice restore`.
+(( quiet )) || rm -f "$state/off"
 # Interactive always syncs. Quiet: one-shot if we have never synced on this
 # machine (fresh plugin add), then the theme-set hook keeps LibreOffice in step.
 if command -v omarchy >/dev/null 2>&1; then

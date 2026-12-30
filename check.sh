@@ -140,6 +140,15 @@ grep -q 'oor:name="Omarchy"' "$xcu" && bad "restore removes scheme" || pass "res
 grep -q '<value>Dracula</value>' "$xcu" && pass "restore puts back your scheme" || bad "restore puts back your scheme"
 grep -q 'LibreOfficeTheme' "$xcu" && bad "restore drops UI theming" || pass "restore drops UI theming"
 [[ -f $tmp/profile/config/omarchy.soc ]] && bad "restore removes palette" || pass "restore removes palette"
+restored=$(sha256sum "$xcu")
+"$here/bin/omaoffice-sync" --quiet
+[[ $(sha256sum "$xcu") == "$restored" ]] && pass "restore holds through a theme switch" || bad "a theme switch undid restore"
+sed -i 's|<value>Dracula</value>|<value>Nord</value>|' "$xcu"
+"$here/bin/omaoffice" follow --quiet
+grep -q 'oor:name="Omarchy"' "$xcu" && pass "follow turns it on again" || bad "follow left it off"
+"$here/bin/omaoffice" restore 2>/dev/null
+grep -q '<value>Nord</value>' "$xcu" && pass "restore puts back the scheme you had last" || bad "restore put back an old scheme"
+sed -i 's|<value>Nord</value>|<value>Dracula</value>|' "$xcu"
 
 if "$here/bin/omaoffice" preview fixture >/dev/null 2>&1; then
   [[ -f $tmp/cache/previews/fixture.png ]] && pass "preview png" || bad "preview png"
